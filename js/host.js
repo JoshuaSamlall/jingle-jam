@@ -404,7 +404,7 @@ const Host = (() => {
     const saved = store.get('jj-host');
     const fresh12 = saved && saved.v === 2 && now() - saved.t < 12 * 3600e3;
     document.documentElement.classList.add('host');
-    const small = matchMedia('(max-width: 820px)').matches;
+    const small = matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);
     app().innerHTML = `<div class="welcome">
       <h1 class="logo">Jingle Jam <span>Live</span></h1>
       <p class="lead">Party games on the TV. Everyone plays on their phone.</p>
