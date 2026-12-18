@@ -360,7 +360,7 @@ GAMES.quip = {
 
 /* ================= 5. Two Truths and a Lie ================= */
 GAMES.truths = {
-  title: 'Two Truths, One Lie', tag: 'Spot the lie in everyone’s facts.', color: '#8ac926',
+  title: 'Two Truths, One Lie', tag: 'Spot everyone’s lie.', color: '#8ac926',
   icon: ICON('<rect x="8" y="12" width="20" height="26" rx="3"/><rect x="22" y="18" width="20" height="26" rx="3"/><rect x="36" y="24" width="20" height="26" rx="3"/><path d="M42 33l8 8M50 33l-8 8"/>'),
   how: ['Everyone secretly writes two true things about themselves and one believable lie.', 'One at a time, each player’s three statements go up on the TV.', 'Everyone else guesses the lie. You score for spotting it, and for every friend you fool.'],
   options: [{ k: 'time', label: 'Writing time', def: 150, choices: [[90, '90 s'], [150, '2.5 min'], [240, '4 min']] }],

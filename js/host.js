@@ -256,6 +256,7 @@ const Host = (() => {
       a.innerHTML = `<span class="acount"><b>${n}</b>/${who.length} in</span>` + who.map(pid => `<span class="aslot ${s.ans[pid] ? 'in' : ''} ${isActive(pid) ? '' : 'off'}" title="${esc(E.name(pid))}">${E.av(pid, 'sm')}</span>`).join('');
     }
     if (ST.phase === 'game' && s && GAMES[ST.gid].tvLive) GAMES[ST.gid].tvLive(E, s);
+    const st = $('#stage'); if (st && !st.classList.contains('anim')) fitStage(false);
   }
   function liveTV() { renderLive(); }
   function updateTimer() {
@@ -332,7 +333,24 @@ const Host = (() => {
     const G = GAMES[ST.gid];
     if (ST.phase === 'game' && ST.step && G && G.after) G.after(E, ST.step);
     updateTimer();
+    fitStage(true);
+    setTimeout(() => fitStage(false), 2700);
   }
+  // Shrink a scene that is taller than the stage so nothing is ever cut off on the TV.
+  function fitStage(reset) {
+    const st = $('#stage'); if (!st) return;
+    const root = st.firstElementChild; if (!root || root.id === 'timer' || ST.phase === 'hub' || root.classList.contains('doodle')) return;
+    if (matchMedia('(max-aspect-ratio:1/1)').matches) { root.style.zoom = ''; return; }
+    if (reset) { root.style.zoom = ''; st.classList.add('fitm'); }
+    let z = +root.style.zoom || 1;
+    for (let k = 0; k < 4; k++) {
+      const sh = st.scrollHeight, ch = st.clientHeight;
+      if (sh - ch <= 2) break;
+      z = Math.max(.5, z * (ch / sh) * .985); root.style.zoom = z;
+    }
+    if (reset) { void st.offsetHeight; st.classList.remove('fitm'); }
+  }
+  window.addEventListener('resize', () => fitStage(true));
 
   /* ---------- input ---------- */
   function onClick(e) {
@@ -377,15 +395,27 @@ const Host = (() => {
     const saved = store.get('jj-host');
     const fresh12 = saved && saved.v === 2 && now() - saved.t < 12 * 3600e3;
     document.documentElement.classList.add('host');
+    const small = matchMedia('(max-width: 820px)').matches;
     app().innerHTML = `<div class="welcome">
       <h1 class="logo">Jingle Jam <span>Live</span></h1>
       <p class="lead">A party game hub for your TV. Everyone plays on their phone.</p>
+      ${small ? `<form class="wjoin" id="wj"><label for="wcode">Joining a game? Enter the code on the TV</label><input id="wcode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button class="big go">Join the game</button></form><p class="wor">or, to host on this screen</p>` : ''}
       <div class="wbtns">
-        <button class="big go" id="newShow">Start a new game night</button>
+        <button class="big ${small ? '' : 'go'}" id="newShow">Start a new game night</button>
         ${fresh12 ? `<button class="big" id="resume">Resume room ${esc(saved.code)} (${Object.keys(saved.players).length} players)</button>` : ''}
       </div>
       <p class="muted">Tip: open this on the laptop that’s connected to the TV, then press F for full screen. Sound on!</p>
-      <p class="muted small"><a href="?join">Joining as a player? Tap here.</a></p></div>`;
+      ${small ? '' : '<p class="muted small"><a href="?join">Joining as a player? Tap here.</a></p>'}
+      <details class="howto"><summary>How to host (read me before the party)</summary><ol>
+        <li>Plug the laptop into the TV, open <b>joshuasamlall.github.io/jingle-jam</b> in Chrome or Edge, and turn the sound up.</li>
+        <li>Click <b>Start a new game night</b>, then press <b>F</b> for full screen.</li>
+        <li>Guests point their phone camera at the QR code on the TV, or open the same site and type the 4-letter code. No app, no sign-up.</li>
+        <li>Click a game, pick its options, and press <b>Space</b> to start. Space (or the yellow button) moves to the next screen. <b>P</b> pauses, <b>M</b> turns music on or off.</li>
+        <li>Press <b>End game</b> whenever you want to switch games. Scores carry across the whole night.</li>
+        <li>If the page closes or refreshes, open the site again and press <b>Resume room</b>. Everyone keeps their spot and score (for 12 hours).</li>
+        <li>Keep the laptop plugged in and set it not to sleep. Phones need internet (Wi-Fi or data). For karaoke, play the song on YouTube from any device.</li>
+      </ol></details></div>`;
+    const wj = $('#wj'); if (wj) wj.onsubmit = e => { e.preventDefault(); const c = $('#wcode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) location.href = '?room=' + c + (LOCAL ? '&local=1' : ''); };
     $('#newShow').onclick = () => begin(fresh(Array.from({ length: 4 }, () => pick(CODECH.split(''))).join('')));
     if (fresh12) $('#resume').onclick = () => { saved.players && Object.values(saved.players).forEach(p => p.seen = 0); begin(saved); };
   }
