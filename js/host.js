@@ -26,8 +26,12 @@ const Host = (() => {
       step.id = rid(6); step.mode = 'show'; step.res = step.res || {}; ST.step = step; closing = false;
       AU.loop(step.music || ''); changed();
     },
+    get night() { return ST.night = ST.night || {}; },
+    stat(pid, k, n = 1) { const st = (ST.night = ST.night || {}).stats = ST.night.stats || {}; const o = st[pid] = st[pid] || {}; o[k] = (o[k] || 0) + n; },
     award(pid, pts, step = ST.step) {
       const p = P()[pid]; if (!p || !pts) return;
+      if (pts < 0) pts = -Math.min(-pts, p.score);
+      if (!pts) return;
       p.score += pts; p.gscore += pts;
       step.res[pid] = step.res[pid] || { d: 0 }; step.res[pid].d += pts;
     },
@@ -52,7 +56,7 @@ const Host = (() => {
   function fresh(code) {
     return { v: 2, code, players: {}, order: [], phase: 'hub', gid: null, opts: {}, g: {}, step: null, items: 0, used: {}, snap: {}, history: [], t: now() };
   }
-  function save() { clearTimeout(saveT); saveT = setTimeout(() => { ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' ? undefined : v))); }, 400); }
+  function save() { clearTimeout(saveT); saveT = setTimeout(() => { ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v))); }, 400); }
   function changed() { save(); renderTV(); broadcast(); }
 
   /* ---------- networking ---------- */
@@ -102,7 +106,8 @@ const Host = (() => {
   function viewFor(pid) {
     const p = P()[pid], G = GAMES[ST.gid];
     const ranked = ST.order.filter(x => P()[x] && !P()[x].gone).sort((a, b) => P()[b].score - P()[a].score);
-    const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length }, game: G ? G.title : '' };
+    const mis = ST.night && ST.night.missions && ST.night.missions[pid];
+    const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length, mission: mis ? mis.text : '' }, game: G ? G.title : '' };
     if (ST.phase === 'hub' || ST.phase === 'setup') return { ...base, scr: 'lobby', pick: ST.phase === 'setup' ? G.title : '' };
     if (ST.phase === 'board' || ST.phase === 'gameover') {
       const gr = ST.order.filter(x => P()[x] && !P()[x].gone).sort((a, b) => P()[b].gscore - P()[a].gscore);
@@ -327,6 +332,7 @@ const Host = (() => {
     const ps = E.all().sort((a, b) => b.gscore - a.gscore);
     const top = ps.slice(0, 3), order = [1, 0, 2].filter(i => top[i]);
     const extra = G.awards ? G.awards(E) : '';
+    const custom = G.over && G.over(E); if (custom) return custom;
     return `<div class="over"><h1>${esc(G.title)} champions</h1>
       <div class="podium">${order.map(i => `<div class="pod p${i + 1}" style="--c:${top[i].col}"><div class="pav">${esc(top[i].av)}</div><div class="pname">${esc(top[i].name)}</div><div class="pscore">${fmt(top[i].gscore)}</div><div class="step"><span>${i + 1}</span></div></div>`).join('')}</div>
       ${ps.length > 3 ? `<div class="rest">${ps.slice(3, 12).map((p, i) => `<span>${i + 4}. ${esc(p.name)} <b>${fmt(p.gscore)}</b></span>`).join('')}</div>` : ''}
@@ -348,7 +354,7 @@ const Host = (() => {
   // Shrink a scene that is taller than the stage so nothing is ever cut off on the TV.
   function fitStage(reset) {
     const st = $('#stage'); if (!st) return;
-    const root = st.firstElementChild; if (!root || root.id === 'timer' || ST.phase === 'hub' || root.classList.contains('doodle')) return;
+    const root = st.firstElementChild; if (!root || root.id === 'timer' || ST.phase === 'hub' || root.classList.contains('doodle') || root.classList.contains('x-photos')) return;
     if (matchMedia('(max-aspect-ratio:1/1)').matches) { root.style.zoom = ''; return; }
     if (reset) { root.style.zoom = ''; st.classList.add('fitm'); }
     let z = +root.style.zoom || 1;
@@ -426,6 +432,8 @@ const Host = (() => {
         <li>Guests point their phone camera at the QR code on the TV, or open the same site and type the 4-letter code. No app, no sign-up.</li>
         <li>Click a game, pick its options, and press <b>Space</b> to start. Space (or the yellow button) moves to the next screen. <b>P</b> pauses, <b>M</b> turns music on or off.</li>
         <li>Press <b>End game</b> whenever you want to switch games. Scores carry across the whole night.</li>
+        <li><b>Best order:</b> start with <b>The Long Game</b> and <b>Secret Missions</b> (they run all night), mix the rest, open Secret Missions again for the Showdown, and finish with the <b>Awards Ceremony</b>.</li>
+        <li>Sleigh Race and Poker Face use the phone’s motion sensor. On iPhone, guests tap the button and allow motion access when asked.</li>
         <li>If the page closes or refreshes, open the site again and press <b>Resume room</b>. Everyone keeps their spot and score (for 12 hours).</li>
         <li>Keep the laptop plugged in and set it not to sleep. Phones need internet (Wi-Fi or data). For karaoke, play the song on YouTube from any device.</li>
       </ol></details></div>`;

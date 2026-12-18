@@ -1,0 +1,623 @@
+/* Jingle Jam Live — the ten new games */
+'use strict';
+GAMES.karaoke.tag = 'Someone sings. You judge.';
+GAME_ORDER.splice(0, GAME_ORDER.length, 'longgame', 'missions', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'karaoke', 'awards');
+const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
+const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
+
+/* ================= Mind-Blown Trivia (with wagers) ================= */
+GAMES.mind = {
+  title: 'Mind-Blown Trivia', tag: '“Wait, really?” facts. Bet big.', color: '#ffc94a',
+  icon: ICON('<circle cx="32" cy="30" r="16"/><path d="M20 18l-6-6M44 18l6-6M32 10V4M16 30H8M56 30h-8M26 52h12M28 46h8"/>'),
+  how: ['A jaw-dropping fact or question appears. Pick your answer on your phone.', 'Then bet on it: Hunch (1×), Pretty sure (2×) or All in (3×).', 'Right answers win big. Wrong answers cost you what you bet.'],
+  options: [
+    { k: 'deck', label: 'Questions', def: 'mix', choices: [['mix', 'Everything'], ['xmas', 'Christmas only'], ['world', 'No Christmas']] },
+    { k: 'time', label: 'Answer time', def: 25, choices: [[20, '20 s'], [25, '25 s'], [35, '35 s']] }
+  ],
+  say: 'Mind-Blown Trivia! These are all real. Bet wisely.',
+  boardEvery: 5,
+  start(E) { E.g.n = 0; this.advance(E); },
+  advance(E) {
+    const deck = MIND.filter(q => E.opts.deck === 'mix' || (E.opts.deck === 'xmas') === q.q.startsWith('Christmas:'));
+    const q = E.bank('mind-' + E.opts.deck, deck, 1)[0]; E.g.n++;
+    const prompt = q.q.replace(/^Christmas: /, '');
+    const order = q.a.length === 2 && q.a.includes('True') ? [0, 1].sort((x, y) => q.a[x] === 'True' ? -1 : 1) : shuffle(q.a.map((_, i) => i));
+    const opts = order.map(i => q.a[i]);
+    E.open({ scr: 'mind', prompt, opts, correct: order.indexOf(0), fact: q.f, time: E.opts.time, label: `Question ${E.g.n}`, xmas: q.q.startsWith('Christmas:'),
+      ph: { scr: 'wager', prompt, opts } });
+  },
+  validate(E, s, pid, d) { const a = +(d && d.a), w = +(d && d.w); return Number.isInteger(a) && a >= 0 && a < s.opts.length && [1, 2, 3].includes(w) ? { a, w } : null; },
+  close(E, s) {
+    for (const pid of s.who) {
+      const x = s.ans[pid];
+      if (!x) { E.res(pid, { ok: false, msg: 'No answer, no bet' }, s); continue; }
+      const { a, w } = x.v;
+      if (w === 3) E.stat(pid, 'allin');
+      if (a === s.correct) { E.award(pid, w * 250 + Math.round(150 * SPEED(x, s)), s); E.res(pid, { ok: true, msg: w === 3 ? 'ALL IN and right. Legend.' : w === 2 ? 'Pretty sure, and right' : 'Your hunch paid off' }, s); E.stat(pid, 'mindright'); }
+      else { E.award(pid, -w * 120, s); E.res(pid, { ok: false, msg: `It was “${s.opts[s.correct]}”. You lost ${w * 120}` }, s); E.stat(pid, 'fooled'); if (w === 3) E.stat(pid, 'allinlost'); }
+    }
+    E.show({ ...s, scr: 'mindReveal', end: true, res: s.res, ph: null });
+    E.sfx('reveal');
+    const bold = s.who.filter(p => s.ans[p] && s.ans[p].v.w === 3);
+    E.say(bold.length ? `${bold.length} of you went all in. Let's see.` : pick(['Here it is.', 'Brace yourselves.', 'Believe it or not…']));
+  },
+  tv(E, s) {
+    const tiles = rev => `<div class="tiles n${s.opts.length}">${s.opts.map((o, i) => {
+      const who = rev ? s.who.filter(p => s.ans[p] && s.ans[p].v.a === i) : [];
+      return `<div class="tile ${rev ? (i === s.correct ? 'right' : 'dim') : ''}" style="--tc:${TILE[i].c};--i:${i}"><span class="shape">${TILE[i].s}</span><span class="tt">${esc(o)}</span>${rev ? `<span class="wg">${who.map(p => `<span class="wgp">${E.av(p, 'xs')}<b>${'×' + s.ans[p].v.w}</b></span>`).join('')}</span>` : ''}</div>`;
+    }).join('')}</div>`;
+    if (s.scr === 'mind') return `<div class="q">${s.xmas ? '<div class="cat">Christmas</div>' : '<div class="cat">Real or not?</div>'}<h2 class="qprompt ${s.prompt.length > 80 ? 'long' : ''}">${esc(s.prompt)}</h2>${tiles(false)}<p class="muted">Answer and place your bet on your phone</p></div>`;
+    const deltas = s.who.filter(p => s.res[p] && s.res[p].d).sort((a, b) => s.res[b].d - s.res[a].d);
+    return `<div class="q reveal"><h2 class="qprompt small">${esc(s.prompt)}</h2>${tiles(true)}
+      <div class="gotit">${deltas.map(p => `<span class="pts ${s.res[p].d < 0 ? 'neg' : ''}" style="--d:${Math.random().toFixed(2)}">${E.av(p, 'sm')}${s.res[p].d > 0 ? '+' : ''}${fmt(s.res[p].d)}</span>`).join('') || '<span class="muted">Nobody answered.</span>'}</div>
+      ${s.fact ? `<p class="fact big">🤯 ${esc(s.fact)}</p>` : ''}</div>`;
+  }
+};
+
+/* ================= The Room Knows ================= */
+GAMES.roomknows = {
+  title: 'The Room Knows', tag: 'Trivia about all of you.', color: '#2ec4b6', min: 3,
+  icon: ICON('<circle cx="22" cy="22" r="8"/><circle cx="42" cy="22" r="8"/><path d="M8 50c2-10 8-14 14-14s12 4 14 14M30 50c2-10 7-14 12-14s12 4 14 14"/>'),
+  how: ['First, everyone secretly answers a few quick questions about themselves.', 'Then the TV quizzes you on each other: “Who here has visited the most countries?”', 'The real answers, and who said what, are revealed on the TV!'],
+  options: [{ k: 'n', label: 'Survey', def: 8, choices: [[6, '6 questions'], [8, '8 questions'], [10, '10 questions']] }],
+  say: 'The Room Knows! Tonight, you are the trivia.',
+  boardEvery: 5,
+  start(E) { E.g.n = 0; E.g.qs = []; this.survey(E); },
+  survey(E) {
+    const known = E.night.survey = E.night.survey || {};
+    const asked = Object.keys(Object.values(known)[0] || {});
+    const fresh = SURVEY.filter(q => !asked.includes(q.id));
+    const nums = shuffle(fresh.filter(q => q.t === 'num')), yns = shuffle(fresh.filter(q => q.t === 'yn'));
+    const half = Math.ceil(E.opts.n / 2);
+    let qs = nums.slice(0, half).concat(yns.slice(0, E.opts.n - half));
+    if (qs.length < 4) qs = shuffle(SURVEY).slice(0, E.opts.n); // everything asked already: ask again
+    E.g.ids = qs.map(q => q.id);
+    E.open({ scr: 'rsurvey', time: 30 + qs.length * 15, label: 'Secret survey', music: 'think',
+      ph: { scr: 'survey', qs: qs.map(q => ({ id: q.id, t: q.t, q: q.q, unit: q.unit || '' })) } });
+  },
+  validate(E, s, pid, d) {
+    if (s.scr === 'rsurvey') {
+      const ans = d && d.ans; if (!ans || typeof ans !== 'object') return null;
+      const out = {};
+      for (const id of E.g.ids) { const q = SURVEY.find(x => x.id === id), v = ans[id]; if (q.t === 'yn') { if (v === 0 || v === 1) out[id] = v; } else { const n = +v; if (isFinite(n) && n >= 0) out[id] = Math.min(q.max, Math.round(n * 10) / 10); } }
+      return Object.keys(out).length ? out : null;
+    }
+    if (s.scr === 'rwho') return s.cands.includes(String(d)) ? String(d) : null;
+    if (s.scr === 'rnum') { const n = +(d && d.n); return isFinite(n) ? n : null; }
+    return null;
+  },
+  close(E, s) {
+    if (s.scr === 'rsurvey') {
+      for (const [pid, a] of Object.entries(s.ans)) { const sv = E.night.survey[pid] = E.night.survey[pid] || {}; Object.assign(sv, a.v); E.res(pid, { ok: true, msg: 'Answers locked. Watch the TV…' }, s); }
+      E.g.qs = this.build(E);
+      E.show({ scr: 'rintro', n: Object.keys(s.ans).length, label: 'Survey complete' }); E.sfx('ding');
+      E.say('Survey complete. Now let\'s see how well you know each other.');
+      return;
+    }
+    const q = s.q, data = s.data;
+    if (s.scr === 'rwho') {
+      for (const pid of s.who) {
+        const a = s.ans[pid];
+        if (a && q.right.includes(a.v)) { E.award(pid, 500 + Math.round(200 * SPEED(a, s)), s); E.res(pid, { ok: true, msg: 'You know this room!' }, s); E.stat(pid, 'roomright'); }
+        else E.res(pid, { ok: false, msg: a ? `It was ${q.right.map(E.name).join(' & ')}` : 'Too slow!' }, s);
+      }
+    } else {
+      const guesses = s.who.filter(p => s.ans[p]).map(p => [p, Math.abs(s.ans[p].v - q.value)]).sort((a, b) => a[1] - b[1]);
+      guesses.forEach(([p, off], i) => { const pts = off === 0 ? 800 : [500, 350, 250][i] || 100; E.award(p, pts, s); E.res(p, { ok: i < 3, msg: off === 0 ? 'Bang on!' : `Off by ${fmt(+off.toFixed(1))}` }, s); });
+    }
+    E.show({ ...s, scr: s.scr + 'Reveal', end: true, res: s.res, ph: null }); E.sfx('drumroll');
+  },
+  build(E) {
+    const sv = E.night.survey, ids = E.g.ids, out = [];
+    const ps = Object.keys(sv).filter(p => E.p(p));
+    for (const id of ids) {
+      const q = SURVEY.find(x => x.id === id), data = ps.filter(p => sv[p][id] !== undefined).map(p => ({ p, v: sv[p][id] }));
+      if (data.length < 2) continue;
+      if (q.t === 'num') {
+        const max = Math.max(...data.map(d => d.v)), min = Math.min(...data.map(d => d.v));
+        if (max === min) continue;
+        const r = Math.random();
+        if (r < .45 && q.most) out.push({ k: 'who', id, prompt: `Who here ${q.most}?`, right: data.filter(d => d.v === max).map(d => d.p), data, unit: q.unit, hi: true });
+        else if (r < .7 && q.least) out.push({ k: 'who', id, prompt: `Who here ${q.least}?`, right: data.filter(d => d.v === min).map(d => d.p), data, unit: q.unit, hi: false });
+        else { const avg = data.reduce((a, d) => a + d.v, 0) / data.length; out.push({ k: 'num', id, prompt: `Guess the room’s answer: ${q.avg}`, value: Math.round(avg * 10) / 10, data, unit: q.unit }); }
+      } else {
+        const yes = data.filter(d => d.v === 1);
+        if (yes.length && yes.length < data.length && Math.random() < .5) out.push({ k: 'who', id, prompt: `Name someone here who has ${q.has}.`, right: yes.map(d => d.p), data, yn: true });
+        else out.push({ k: 'num', id, prompt: `How many people in this room have ${q.has}?`, value: yes.length, data, yn: true, unit: `of ${data.length}` });
+      }
+    }
+    return shuffle(out);
+  },
+  advance(E) {
+    const g = E.g;
+    if (!g.qs.length) { if (g.n) return E.finish(); g.qs = this.build(E); if (!g.qs.length) return E.finish(); }
+    const q = g.qs.shift(); g.n++;
+    const cands = q.data.map(d => d.p);
+    if (q.k === 'who') E.open({ scr: 'rwho', q, cands, time: 20, label: `Question ${g.n}`, ph: null });
+    else E.open({ scr: 'rnum', q, time: 25, label: `Question ${g.n}`, ph: { scr: 'number', prompt: q.prompt, unit: q.unit } });
+  },
+  phone(E, s, pid) {
+    if (s.scr === 'rwho' && s.mode === 'input' && s.who.includes(pid)) return { scr: 'pick', prompt: s.q.prompt, people: peopleOf(E, s.cands, null), answered: s.ans[pid] ? s.ans[pid].v : null };
+    if (s.scr === 'rsurvey' && s.mode === 'input' && s.who.includes(pid)) return { ...s.ph, answered: s.ans[pid] ? 1 : null };
+    return null;
+  },
+  tv(E, s) {
+    if (s.scr === 'rsurvey') return `<div class="center x-survey"><div class="bigemoji">🤫</div><h2>Secret survey time</h2><p class="muted big">Answer honestly on your phone. Everything gets revealed later…</p></div>`;
+    if (s.scr === 'rintro') return `<div class="center"><div class="bigemoji">📊</div><h2>${s.n} people filled in the survey</h2><p class="muted big">Now: how well do you know this room?</p></div>`;
+    const q = s.q;
+    if (s.scr === 'rwho') return `<div class="mlt"><h2 class="qprompt">${esc(q.prompt)}</h2><div class="cands">${s.cands.map((p, i) => `<div class="cand" style="--i:${i}">${E.av(p)}<span>${esc(E.name(p))}</span></div>`).join('')}</div><p class="muted">Pick on your phone</p></div>`;
+    if (s.scr === 'rnum') return `<div class="q"><div class="cat">Guess the room</div><h2 class="qprompt">${esc(q.prompt)}</h2><p class="muted big">Type a number on your phone</p></div>`;
+    // reveal: everyone's real answers
+    const rows = q.data.slice().sort((a, b) => b.v - a.v);
+    const max = Math.max(1, ...rows.map(r => r.v));
+    const head = q.k === 'who' ? `<div class="rk-ans">${q.right.map(p => E.chip(p)).join(' ')}</div>` : `<div class="rk-ans"><b class="bignum">${fmt(q.value)}</b> <span>${esc(q.unit || '')}</span></div>`;
+    const body = q.yn ? `<div class="ynwall"><div><h3>Yes 🙋</h3>${rows.filter(r => r.v === 1).map(r => E.chip(r.p)).join('') || '<span class="muted">Nobody</span>'}</div><div><h3>No 🙅</h3>${rows.filter(r => r.v === 0).map(r => E.chip(r.p)).join('') || '<span class="muted">Nobody</span>'}</div></div>`
+      : `<div class="rbars">${rows.map((r, i) => `<div class="rbar" style="--i:${i};--w:${(r.v / max * 100).toFixed(1)}%;--c:${E.p(r.p).col}">${E.av(r.p, 'sm')}<span class="nm">${esc(E.name(r.p))}</span><span class="bar"><i></i></span><b>${fmt(r.v)}</b></div>`).join('')}</div>`;
+    const winners = s.who.filter(p => s.res[p] && s.res[p].d > 0);
+    return `<div class="x-rreveal"><h2 class="qprompt small">${esc(q.prompt)}</h2>${head}${body}<div class="gotit">${winners.map(p => `<span class="pts">${E.av(p, 'sm')}+${fmt(s.res[p].d)}</span>`).join('')}</div></div>`;
+  }
+};
+
+/* ================= Hot Seat ================= */
+GAMES.hotseat = {
+  title: 'Hot Seat', tag: 'Can you read their mind?', color: '#ff6b35', min: 2,
+  icon: ICON('<path d="M18 56V36h28v20M14 36h36M22 36V18a10 10 0 0 1 20 0v18"/><path d="M32 4c4 4 4 8 0 10-4-2-4-6 0-10z"/>'),
+  how: ['Each round one player is in the Hot Seat and secretly answers a question about themselves.', 'Everyone else guesses what they picked.', 'Guess right to score. The Hot Seat scores for every friend who knows them.'],
+  options: [{ k: 'time', label: 'Answer time', def: 20, choices: [[15, '15 s'], [20, '20 s'], [30, '30 s']] }],
+  say: 'Hot Seat! Let\'s find out who really knows who.',
+  get boardEvery() { return Math.max(3, Math.min(6, E.players().length)); },
+  start(E) { E.g.queue = []; E.g.round = 0; this.advance(E); },
+  advance(E) {
+    const g = E.g, ps = E.players().map(p => p.pid);
+    g.queue = g.queue.filter(p => ps.includes(p));
+    if (!g.queue.length) { g.queue = shuffle(ps); g.round++; }
+    const hot = g.queue.shift(), q = E.bank('hot', HOT, 1)[0];
+    const prompt = q.q.replace('{n}', E.name(hot));
+    E.open({ scr: 'hot', hot, prompt, opts: q.a, time: E.opts.time, label: `${E.name(hot)} is in the Hot Seat` });
+  },
+  validate(E, s, pid, d) { const i = +d; return Number.isInteger(i) && i >= 0 && i < s.opts.length ? i : null; },
+  phone(E, s, pid) {
+    if (s.scr !== 'hot' || s.mode !== 'input') return null;
+    const answered = s.ans[pid] ? s.ans[pid].v : null;
+    if (pid === s.hot) return { scr: 'choice', prompt: `You’re in the Hot Seat! Answer honestly: ${s.prompt.replace(E.name(pid), 'you')}`, opts: s.opts, answered };
+    return { scr: 'choice', prompt: `What did ${E.name(s.hot)} pick? ${s.prompt}`, opts: s.opts, answered };
+  },
+  close(E, s) {
+    const h = s.ans[s.hot];
+    const right = h ? s.who.filter(p => p !== s.hot && s.ans[p] && s.ans[p].v === h.v.valueOf() && s.ans[p].v === h.v) : [];
+    if (h) {
+      for (const p of s.who) if (p !== s.hot) { if (right.includes(p)) { E.award(p, 400 + Math.round(150 * SPEED(s.ans[p], s)), s); E.res(p, { ok: true, msg: `You know ${E.name(s.hot)}!` }, s); E.stat(p, 'mindreader'); } else E.res(p, { ok: false, msg: s.ans[p] ? `${E.name(s.hot)} said “${s.opts[h.v]}”` : 'Too slow!' }, s); }
+      E.award(s.hot, right.length * 150, s); E.res(s.hot, { ok: right.length > 0, msg: `${right.length} ${right.length === 1 ? 'person' : 'people'} knew you` }, s);
+      E.stat(s.hot, 'known', right.length); E.stat(s.hot, 'hotseats');
+    }
+    E.show({ ...s, scr: 'hotReveal', answer: h ? h.v : null, right, end: true, res: s.res }); E.sfx('drumroll');
+    E.later(() => E.say(h ? `${E.name(s.hot)} said ${s.opts[h.v]}. ${right.length ? right.length + ' of you knew it.' : 'Nobody saw that coming!'}` : `${E.name(s.hot)} froze!`), 1600);
+  },
+  tv(E, s) {
+    const tiles = s.opts.map((o, i) => {
+      const who = s.scr === 'hotReveal' ? s.who.filter(p => p !== s.hot && s.ans[p] && s.ans[p].v === i) : [];
+      const cls = s.scr === 'hotReveal' ? (i === s.answer ? 'right' : 'dim') : '';
+      return `<div class="tile ${cls}" style="--tc:${TILE[i].c};--i:${i}"><span class="shape">${TILE[i].s}</span><span class="tt">${esc(o)}</span>${who.length ? `<span class="wg">${who.map(p => E.av(p, 'xs')).join('')}</span>` : ''}</div>`;
+    }).join('');
+    return `<div class="x-hot"><div class="hotseat">${E.av(s.hot, 'xl')}<b>${esc(E.name(s.hot))}</b><span class="flame">🔥 Hot Seat</span></div>
+      <div class="q"><h2 class="qprompt ${s.prompt.length > 60 ? 'long' : ''}">${esc(s.prompt)}</h2><div class="tiles n4">${tiles}</div>
+      ${s.scr === 'hotReveal' ? (s.answer === null ? `<p class="fact">${esc(E.name(s.hot))} didn’t answer!</p>` : `<p class="fact big">${s.right.length ? `${s.right.length} ${s.right.length === 1 ? 'person' : 'people'} knew it` : 'Nobody saw that coming!'}</p>`) : `<p class="muted">${esc(E.name(s.hot))} answers secretly. Everyone else: guess!</p>`}</div></div>`;
+  }
+};
+
+/* ================= Secret Missions ================= */
+GAMES.missions = {
+  title: 'Secret Missions', tag: 'Secret missions, all night.', color: '#9b5de5',
+  icon: ICON('<path d="M10 28c0-10 10-16 22-16s22 6 22 16"/><path d="M6 30h52"/><circle cx="22" cy="42" r="7"/><circle cx="42" cy="42" r="7"/><path d="M29 42h6"/>'),
+  how: ['Play this first! Everyone gets a secret mission on their phone, like “get someone to say reindeer”.', 'Complete it sneakily during the other games. Check it any time with the 🕵️ button.', 'Later, open this game again for the Showdown: guess everyone’s mission and see who pulled it off.'],
+  options: [{ k: 'mode', label: 'Mode', def: 'auto', choices: [['auto', 'Auto'], ['deal', 'Deal new missions'], ['show', 'Showdown']] }],
+  say: 'Secret Missions. Trust nobody.',
+  boardEvery: 99,
+  start(E) {
+    const m = E.night.missions = E.night.missions || {};
+    const dealt = Object.keys(m).length;
+    E.g.mode = E.opts.mode === 'auto' ? (dealt ? 'show' : 'deal') : E.opts.mode;
+    if (E.g.mode === 'show' && !dealt) E.g.mode = 'deal';
+    if (E.g.mode === 'deal') return this.deal(E);
+    E.g.queue = shuffle(Object.keys(m).filter(p => E.p(p) && !E.p(p).gone)); E.g.n = 0; this.advance(E);
+  },
+  deal(E) {
+    const m = E.night.missions = {};
+    const ps = E.players().map(p => p.pid), cards = E.bank('missions', MISSIONS, ps.length);
+    ps.forEach((p, i) => m[p] = { text: cards[i] });
+    E.open({ scr: 'mdeal', time: 40, label: 'Missions dealt', music: 'think', timer: true, ph: { scr: 'choice', prompt: 'Read your secret mission (top right 🕵️ button any time). Don’t let anyone see!', opts: ['Got it. Mission accepted.'] } });
+  },
+  validate(E, s, pid, d) { const i = +d; return Number.isInteger(i) && i >= 0 && i < (s.opts ? s.opts.length : 1) ? i : null; },
+  advance(E) {
+    if (E.g.mode === 'deal' || !E.g.queue.length) return E.finish();
+    const agent = E.g.queue.shift(); E.g.n++;
+    const real = E.night.missions[agent].text;
+    const decoys = E.bank('mdecoy', MISSIONS.filter(t => t !== real), 3);
+    const opts = shuffle([real, ...decoys]);
+    E.open({ scr: 'mshow', agent, opts, correct: opts.indexOf(real), time: 25, label: `Showdown: ${E.name(agent)}` });
+  },
+  phone(E, s, pid) {
+    if (s.scr === 'mshow' && s.mode === 'input') {
+      const answered = s.ans[pid] ? s.ans[pid].v : null;
+      if (pid === s.agent) return { scr: 'choice', prompt: `Be honest: did you complete your mission? “${E.night.missions[pid].text}”`, opts: ['Yes, I did it!', 'No, I failed'], two: true, answered };
+      return { scr: 'choice', prompt: `Which was ${E.name(s.agent)}’s secret mission?`, opts: s.opts, answered };
+    }
+    return null;
+  },
+  close(E, s) {
+    if (s.scr === 'mdeal') { s.who.forEach(p => E.res(p, { ok: true, msg: 'Mission accepted. Good luck, agent.' }, s)); E.show({ scr: 'mlive', res: s.res, label: 'Missions are live' }); E.say('Missions are live. Trust nobody.'); return; }
+    const did = s.ans[s.agent] && s.ans[s.agent].v === 0;
+    const spotted = s.who.filter(p => p !== s.agent && s.ans[p] && s.ans[p].v === s.correct);
+    const others = s.who.filter(p => p !== s.agent);
+    for (const p of others) { if (spotted.includes(p)) { E.award(p, 300, s); E.res(p, { ok: true, msg: 'You spotted it!' }, s); E.stat(p, 'spotter'); } else E.res(p, { ok: false, msg: `It was: ${s.opts[s.correct]}` }, s); }
+    const fooled = others.length - spotted.length;
+    if (did) { E.award(s.agent, 600 + fooled * 150, s); E.res(s.agent, { ok: true, msg: `Mission complete! ${fooled} never suspected` }, s); E.stat(s.agent, 'agent'); }
+    else E.res(s.agent, { ok: false, msg: 'Mission failed' }, s);
+    E.show({ ...s, scr: 'mreveal', did, spotted, end: true, res: s.res }); E.sfx('drumroll');
+    E.later(() => { E.say(did ? `${E.name(s.agent)} completed the mission!` : `${E.name(s.agent)} failed the mission.`); E.sfx(did ? 'cheer' : 'bad'); }, 1700);
+  },
+  over(E) {
+    if (E.g.mode === 'deal') return `<div class="center"><div class="bigemoji">🕵️</div><h2>Missions are live!</h2><p class="muted big">Complete yours sneakily during the other games. Open Secret Missions again later for the Showdown.</p></div>`;
+    return null;
+  },
+  tv(E, s) {
+    if (s.scr === 'mdeal' || s.scr === 'mlive') return `<div class="center"><div class="bigemoji spin">🕵️</div><h2>${s.scr === 'mdeal' ? 'Check your phones. Secretly.' : 'Missions are live!'}</h2><p class="muted big">${s.scr === 'mdeal' ? 'Everyone has a different mission. Don’t let anyone see your screen.' : 'Complete yours without getting caught. Showdown later tonight.'}</p></div>`;
+    const tiles = s.opts.map((o, i) => `<div class="tile ${s.scr === 'mreveal' ? (i === s.correct ? 'right' : 'dim') : ''}" style="--tc:${TILE[i].c};--i:${i}"><span class="shape">${TILE[i].s}</span><span class="tt">${esc(o)}</span></div>`).join('');
+    return `<div class="x-hot"><div class="hotseat">${E.av(s.agent, 'xl')}<b>${esc(E.name(s.agent))}</b><span class="flame">🕵️ Agent</span></div>
+      <div class="q"><h2 class="qprompt">What was ${esc(E.name(s.agent))}’s secret mission?</h2><div class="tiles n4 long">${tiles}</div>
+      ${s.scr === 'mreveal' ? `<div class="stamp ${s.did ? 'ok' : 'no'}">${s.did ? 'MISSION COMPLETE' : 'MISSION FAILED'}</div><p class="fact">${s.spotted.length} spotted it</p>` : `<p class="muted">${esc(E.name(s.agent))}: confess on your phone. Everyone else: guess.</p>`}</div></div>`;
+  }
+};
+
+/* ================= Defuse (co-op) ================= */
+function defuseClues(code) {
+  const L = code.length, all = [];
+  const cands = []; (function gen(pre) { if (pre.length === L) { cands.push(pre); return; } for (const s of SYMS) gen(pre.concat(s)); })([]);
+  const pos = ['1st', '2nd', '3rd', '4th', '5th'];
+  for (let i = 0; i < L; i++) {
+    for (const s of SYMS) if (s !== code[i]) all.push({ t: `The ${pos[i]} symbol is NOT ${s}`, f: c => c[i] !== s });
+    const o = pick(SYMS.filter(s => s !== code[i])); const pair = shuffle([code[i], o]);
+    all.push({ t: `The ${pos[i]} symbol is ${pair[0]} or ${pair[1]}`, f: c => c[i] === pair[0] || c[i] === pair[1] });
+  }
+  for (const s of SYMS) {
+    const n = code.filter(x => x === s).length;
+    if (!n) all.push({ t: `There is no ${s} anywhere in the code`, f: c => !c.includes(s) });
+    else all.push({ t: `${s} appears ${n === 1 ? 'exactly once' : n + ' times'}`, f: c => c.filter(x => x === s).length === n });
+  }
+  for (let i = 0; i < L; i++) for (let j = i + 1; j < L; j++) if (code[i] !== code[j] && code.indexOf(code[i]) === i && code.indexOf(code[j]) === j && code.lastIndexOf(code[i]) === i && code.lastIndexOf(code[j]) === j) {
+    const a = code[i], b = code[j]; all.push({ t: `${a} comes somewhere before ${b}`, f: c => c.includes(a) && c.includes(b) && c.indexOf(a) < c.lastIndexOf(b) && c.indexOf(a) === c.lastIndexOf(a) && c.indexOf(b) === c.lastIndexOf(b) });
+  }
+  const rep = new Set(code).size === L;
+  all.push({ t: rep ? 'No symbol is used twice' : 'At least one symbol is used twice', f: c => (new Set(c).size === L) === rep });
+  let left = cands, used = [], pool = shuffle(all);
+  while (left.length > 1 && pool.length) {
+    pool.sort((x, y) => left.filter(x.f).length - left.filter(y.f).length);
+    const k = Math.floor(Math.random() * Math.min(4, pool.length)); // a strong clue, not always the strongest
+    const c = pool.splice(k, 1)[0]; const nl = left.filter(c.f);
+    if (nl.length < left.length) { left = nl; used.push(c); }
+  }
+  return { clues: used.map(c => c.t), extra: pool.map(c => c.t) };
+}
+GAMES.defuse = {
+  title: 'Defuse', tag: 'Co-op bomb. Split clues.', color: '#e63946', min: 2,
+  icon: ICON('<circle cx="28" cy="38" r="18"/><path d="M40 24l8-8M46 10l4 4M52 8l2-2M54 14l3 1"/>'),
+  how: ['A bomb appears on the TV with a secret code of symbols.', 'Each phone shows DIFFERENT clues. Nobody can solve it alone: read yours out loud!', 'Anyone can punch in the code. Wrong codes cost a strike. Three strikes, or time runs out: BOOM.'],
+  options: [{ k: 'time', label: 'Fuse', def: 120, choices: [[90, '90 s'], [120, '2 min'], [180, '3 min']] }],
+  say: 'Defuse! Everyone has different clues. Work together or we all go boom.',
+  boardEvery: 3,
+  start(E) { E.g.n = 0; this.advance(E); },
+  advance(E) {
+    const g = E.g; g.n++;
+    const L = g.n >= 3 ? 5 : 4;
+    const code = Array.from({ length: L }, () => pick(SYMS));
+    const { clues, extra } = defuseClues(code);
+    const ps = shuffle(E.players().map(p => p.pid)), intel = {};
+    ps.forEach(p => intel[p] = []);
+    clues.forEach((c, i) => intel[ps[i % ps.length]].push(c));
+    let k = 0; ps.forEach(p => { if (!intel[p].length && extra[k]) intel[p].push(extra[k++]); });
+    E.open({ scr: 'bomb', code, intel, L, strikes: 0, tries: [], time: E.opts.time + (L - 4) * 30, label: `Bomb ${g.n}`, music: 'think', nextLabel: 'Give up', timer: false });
+  },
+  phone(E, s, pid) {
+    if (s.scr === 'bomb' && s.mode === 'input') return { scr: 'keypad', clues: s.intel[pid] || ['You have no clue! Listen to the others and punch in the code.'], syms: SYMS, L: s.L, n: s.tries.length, strikes: s.strikes, answered: null };
+    return null;
+  },
+  accept(E, s, pid, d) {
+    if (s.scr !== 'bomb' || s.mode !== 'input') return false;
+    const c = Array.isArray(d && d.code) ? d.code.map(String) : null;
+    if (!c || c.length !== s.L || c.some(x => !SYMS.includes(x))) return false;
+    const exact = c.filter((x, i) => x === s.code[i]).length;
+    s.tries.push({ pid, c, exact });
+    if (exact === s.L) { s.win = pid; s.deadline = Date.now(); E.sfx('ding'); return true; }
+    s.strikes++; E.sfx('buzz'); E.stat(pid, 'wrongcode');
+    if (s.strikes >= 3) s.deadline = Date.now();
+    E.changed(); return false;
+  },
+  close(E, s) {
+    const left = Math.max(0, s.deadline - s.start), win = !!s.win;
+    if (win) {
+      const k = clamp(1 - (Date.now() - s.start) / s.total, 0, 1);
+      for (const p of s.who) { E.award(p, 400 + Math.round(600 * k) - s.strikes * 50, s); E.res(p, { ok: true, msg: 'Bomb defused! Team win' }, s); }
+      E.award(s.win, 300, s); E.res(s.win, { msg: 'You cut the right wire! +300 hero bonus' }, s); E.stat(s.win, 'hero');
+      E.confetti(220); E.say(`Defused! ${E.name(s.win)} saved us all.`);
+    } else { s.who.forEach(p => E.res(p, { ok: false, msg: 'BOOM. Everyone loses.' }, s)); E.sfx('boom'); E.say(pick(['Boom. Well, that happened.', 'Kaboom! Better luck next bomb.'])); }
+    E.show({ ...s, scr: 'bombEnd', won: win, end: true, res: s.res, ph: null, nextLabel: null });
+  },
+  tv(E, s) {
+    const slots = s.code.map((c, i) => `<span class="slot">${s.scr === 'bombEnd' ? c : '?'}</span>`).join('');
+    const tries = s.tries.slice(-6).reverse().map(t => `<div class="try">${E.av(t.pid, 'xs')}<span class="tc">${t.c.join('')}</span><span class="ex">${'🟢'.repeat(t.exact)}${'⚫'.repeat(s.L - t.exact)}</span></div>`).join('');
+    if (s.scr === 'bombEnd') return `<div class="x-bomb ${s.won ? 'won' : 'boom'}"><div class="bombface"><div class="slots">${slots}</div><h2>${s.won ? 'DEFUSED' : 'BOOM'}</h2></div>${s.won ? `<p class="fact big">${E.chip(s.win)} entered the code with ${3 - s.strikes} strike${s.strikes === 2 ? '' : 's'} to spare</p>` : '<p class="fact big">The code is shown above. Next time!</p>'}</div>`;
+    return `<div class="x-bomb"><div class="bombface"><div class="wires"><i></i><i></i><i></i><i></i></div><div class="lcd" id="bombclock"></div><div class="slots">${slots}</div>
+      <div class="strikes">${[0, 1, 2].map(i => `<span class="${i < s.strikes ? 'on' : ''}">✕</span>`).join('')}</div></div>
+      <div class="tries"><h3>Attempts <small>🟢 = right symbol, right spot</small></h3>${tries || '<p class="muted">Read your clues out loud. Anyone can enter the code.</p>'}</div></div>`;
+  },
+  after(E, s) { if (s.scr === 'bomb') { clearInterval(GAMES.defuse._t); GAMES.defuse._t = setInterval(() => { const el = document.getElementById('bombclock'); if (!el || E.step !== s) return clearInterval(GAMES.defuse._t); const l = Math.max(0, E.left()); el.textContent = `${Math.floor(l / 60000)}:${String(Math.floor(l / 1000) % 60).padStart(2, '0')}`; el.classList.toggle('hot', l < 15000); }, 250); } }
+};
+
+/* ================= Photo Op ================= */
+const PHOTO_PROMPTS = ['Your best Grinch face', 'Recreate the Home Alone scream', 'The most festive thing within arm’s reach', 'Your “I just saw the bill” face',
+  'A selfie with the person next to you, both doing your worst duck face', 'Make your pizza look as dramatic as possible', 'Your face when someone gives you socks… again',
+  'Pose like a cheesy family Christmas card', 'The most chaotic thing on the table right now', 'Your “Santa just caught you” face', 'Recreate a famous movie poster with whatever’s nearby',
+  'Your best “new year, new me” face', 'Hide in plain sight: make yourself hard to spot', 'Your most dramatic “I can’t believe it’s Christmas” pose',
+  'Your best impression of the person on your left (show them!)', 'Your villain origin story face', 'Your face at 3 a.m. Christmas morning, age 7', 'A photo that would confuse your future self'];
+GAMES.photo = {
+  title: 'Photo Op', tag: 'Camera challenges on the TV.', color: '#00bbf9', min: 2,
+  icon: ICON('<rect x="8" y="18" width="48" height="34" rx="6"/><circle cx="32" cy="35" r="10"/><path d="M22 18l4-6h12l4 6"/>'),
+  how: ['A prompt appears, like “your best Grinch face”.', 'Snap a photo on your phone. Every photo goes up on the TV, nameless.', 'Vote for your favourite. Points for every vote your photo gets.'],
+  options: [{ k: 'time', label: 'Snap time', def: 60, choices: [[45, '45 s'], [60, '60 s'], [90, '90 s']] }],
+  say: 'Photo Op! Get your cameras ready.',
+  boardEvery: 3,
+  start(E) { E.g.n = 0; E.g.imgs = {}; this.advance(E); },
+  advance(E) {
+    const g = E.g; g.n++; g.imgs = {};
+    const prompt = E.bank('photo', PHOTO_PROMPTS, 1)[0];
+    E.open({ scr: 'snap', prompt, time: E.opts.time, label: `Round ${g.n}`, music: 'think', ph: { scr: 'camera', prompt } });
+  },
+  accept(E, s, pid, d) {
+    if (s.scr === 'snap') {
+      if (!s.who.includes(pid) || s.ans[pid]) return false;
+      const img = String(d && d.img || '');
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 700000) return { err: 'That photo didn’t work. Try again.' };
+      E.g.imgs[pid] = img; s.ans[pid] = { v: true, t: Date.now() - s.start }; return true;
+    }
+    if (s.scr === 'pvote') {
+      if (s.ans[pid]) return false; const v = s.order[(+d) - 1];
+      if (!v || v === pid) return false;
+      s.ans[pid] = { v, t: Date.now() - s.start }; return true;
+    }
+    return false;
+  },
+  close(E, s) {
+    if (s.scr === 'snap') {
+      const order = shuffle(Object.keys(E.g.imgs));
+      s.who.forEach(p => { if (!E.g.imgs[p]) E.res(p, { ok: false, msg: 'No photo this round' }, s); });
+      if (order.length < 2) { E.show({ scr: 'pnone', prompt: s.prompt, label: 'Not enough photos', end: true }); return; }
+      E.open({ scr: 'pvote', prompt: s.prompt, order, time: 30, label: 'Vote!', who: E.players().map(p => p.pid), music: 'think' });
+      return;
+    }
+    const tally = {}; Object.values(s.ans).forEach(a => tally[a.v] = (tally[a.v] || 0) + 1);
+    const top = Math.max(0, ...Object.values(tally)), winners = s.order.filter(p => tally[p] === top && top > 0);
+    for (const p of s.order) { const n = tally[p] || 0; E.award(p, n * 250 + (winners.includes(p) ? 300 : 0), s); E.res(p, { ok: n > 0, msg: `${n} vote${n === 1 ? '' : 's'} for your photo${winners.includes(p) ? '. WINNER!' : ''}` }, s); E.stat(p, 'photovotes', n); }
+    for (const [p, a] of Object.entries(s.ans)) if (winners.includes(a.v) && !winners.includes(p)) { E.award(p, 100, s); }
+    E.show({ ...s, scr: 'preveal', tally, winners, end: true, res: s.res }); E.sfx('drumroll');
+    E.later(() => { if (winners.length) { E.say(`And the winner is… ${winners.map(E.name).join(' and ')}!`); E.sfx('cheer'); E.confetti(160); } }, 1800);
+  },
+  phone(E, s, pid) {
+    if (s.scr === 'snap' && s.mode === 'input') return { scr: 'camera', prompt: s.prompt, answered: s.ans[pid] ? 1 : null };
+    if (s.scr === 'pvote' && s.mode === 'input') return { scr: 'vote', prompt: `Vote for the best photo (look at the TV numbers): “${s.prompt}”`, opts: s.order.map((p, i) => ({ id: i + 1, text: `Photo ${i + 1}`, pid: p })).filter(o => o.pid !== pid).map(o => ({ id: o.id, text: o.text })), answered: s.ans[pid] ? s.order.indexOf(s.ans[pid].v) + 1 : null };
+    return null;
+  },
+  validate(E, s, pid, d) { return null; },
+  tv(E, s) {
+    if (s.scr === 'snap') {
+      const n = Object.keys(E.g.imgs).length;
+      return `<div class="center x-snap"><div class="bigemoji">📸</div><h2 class="qprompt">${esc(s.prompt)}</h2><p class="muted big">Snap it on your phone. <b id="snapn">${n}</b> photos in…</p></div>`;
+    }
+    if (s.scr === 'pnone') return `<div class="center"><h2>Not enough photos this round</h2><p class="muted big">At least two people need to snap one.</p></div>`;
+    const imgs = E.g.imgs;
+    const cells = s.order.map((p, i) => `<figure class="ph ${s.scr === 'preveal' && s.winners.includes(p) ? 'win' : ''}" style="--i:${i}"><img src="${imgs[p]}" alt=""><figcaption><b>${i + 1}</b>${s.scr === 'preveal' ? ` ${esc(E.name(p))} · ${s.tally[p] || 0} ♥` : ''}</figcaption></figure>`).join('');
+    const n = s.order.length, cols = n <= 2 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4, rows = Math.ceil(n / cols);
+    return `<div class="x-photos" style="--cols:${cols};--rows:${rows}"><h2 class="qprompt small">${esc(s.prompt)}</h2><div class="pgrid">${cells}</div></div>`;
+  },
+  tvLive(E, s) { const el = document.getElementById('snapn'); if (el) el.textContent = Object.keys(E.g.imgs).length; }
+};
+
+/* ================= Sleigh Race (shake your phone) ================= */
+const RACE_D = 5000;
+GAMES.sleigh = {
+  title: 'Sleigh Race', tag: 'Shake your phone to race.', color: '#06d6a0',
+  icon: ICON('<path d="M8 40h40c6 0 8-4 8-8M12 40l-4 8h44"/><path d="M14 40V26h18l6 14"/><path d="M44 18l4 4 4-4"/>'),
+  how: ['Everyone’s sleigh lines up on the TV.', 'When it says GO, shake your phone like crazy. Hold it tight!', 'First across the finish line wins. No motion sensor? Tap the button super fast.'],
+  options: [{ k: 'len', label: 'Track', def: 1, choices: [[0.7, 'Sprint'], [1, 'Classic'], [1.5, 'Marathon']] }],
+  say: 'Sleigh Race! Grip your phones. Tight!',
+  boardEvery: 3,
+  start(E) { E.g.n = 0; this.advance(E); },
+  advance(E) {
+    E.g.n++;
+    const s = { scr: 'race', time: 45, label: `Race ${E.g.n}`, music: false, timer: false, pos: {}, fin: [], goAt: Date.now() + 4500, dist: RACE_D * E.opts.len, nextLabel: 'Stop race' };
+    E.open(s); E.sfx('whoosh');
+    [3, 2, 1].forEach((n, i) => E.later(() => { E.sfx('tick'); E.say(String(n)); }, 1200 + i * 1100));
+    E.later(() => { E.sfx('fanfare'); E.say('Go!'); E.changed(); }, 4500);
+  },
+  phone(E, s, pid) {
+    if (s.scr === 'race' && s.mode === 'input') return { scr: 'motion', mode: 'shake', n: Date.now() >= s.goAt ? 1 : 0, title: s.fin.includes(pid) ? `Finished #${s.fin.indexOf(pid) + 1}!` : '', answered: null };
+    return null;
+  },
+  accept() { return false; },
+  live(E, s, pid, d) {
+    if (s.scr !== 'race' || !s.who.includes(pid) || s.fin.includes(pid)) return;
+    if (Date.now() < s.goAt) return;
+    const n = clamp(+(d && d.n) || 0, 0, 40);
+    s.pos[pid] = (s.pos[pid] || 0) + n;
+    if (s.pos[pid] >= s.dist) { s.fin.push(pid); s.ans[pid] = { v: s.fin.length, t: Date.now() - s.goAt }; E.sfx(s.fin.length === 1 ? 'ding' : 'good'); if (s.fin.length === 1) E.say(`${E.name(pid)} wins!`); E.changed(); if (s.fin.length === s.who.length || s.fin.length >= 3 && Date.now() - s.goAt > 25000) E.later(() => E.st.step === s && s.mode === 'input' && (s.deadline = Date.now()), 1500); }
+    E.live();
+  },
+  close(E, s) {
+    const rest = s.who.filter(p => !s.fin.includes(p)).sort((a, b) => (s.pos[b] || 0) - (s.pos[a] || 0));
+    const order = s.fin.concat(rest), pts = [1000, 800, 650, 520, 420, 340, 280, 230, 190, 160, 140, 120];
+    order.forEach((p, i) => { const got = s.fin.includes(p) ? pts[i] || 100 : Math.round((pts[i] || 100) * .5 * ((s.pos[p] || 0) / s.dist)); E.award(p, got, s); E.res(p, { ok: i < 3, msg: s.fin.includes(p) ? `You finished #${i + 1}` : `Didn’t finish. ${Math.round((s.pos[p] || 0) / s.dist * 100)}% of the way` }, s); });
+    if (order[0]) E.stat(order[0], 'racewin');
+    E.show({ ...s, scr: 'raceEnd', order, end: true, res: s.res, nextLabel: null }); E.confetti(140);
+  },
+  tv(E, s) {
+    const lanes = s.who.map((p, i) => { const k = Math.min(1, (s.pos[p] || 0) / s.dist); const f = s.fin.indexOf(p); return `<div class="lane" data-p="${esc(p)}" style="--c:${E.p(p).col}"><span class="lname">${esc(E.name(p))}</span><div class="track"><div class="sled" style="--k:${k}">${f >= 0 ? `<em>#${f + 1}</em>` : ''}<span>🛷</span>${E.av(p, 'sm')}</div></div></div>`; }).join('');
+    const pre = s.scr === 'race' && Date.now() < s.goAt;
+    return `<div class="x-race ${pre ? 'pre' : ''}"><div class="lanes n${s.who.length}">${lanes}</div>${pre ? '<div class="countdown">Get ready…</div>' : ''}${s.scr === 'raceEnd' ? `<div class="raceWin">${E.av(s.order[0], 'xl')}<b>${esc(E.name(s.order[0]))} wins!</b></div>` : ''}</div>`;
+  },
+  tvLive(E, s) {
+    if (s.scr !== 'race') return;
+    for (const el of document.querySelectorAll('.lane')) { const p = el.dataset.p, sl = el.querySelector('.sled'); if (sl) sl.style.setProperty('--k', Math.min(1, (s.pos[p] || 0) / s.dist)); }
+    const cd = document.querySelector('.countdown'); if (cd && Date.now() >= s.goAt) { cd.textContent = 'GO!'; cd.classList.add('go'); setTimeout(() => cd.remove(), 900); document.querySelector('.x-race') && document.querySelector('.x-race').classList.remove('pre'); }
+  },
+  after(E, s) { if (s.scr === 'race') { clearInterval(GAMES.sleigh._t); GAMES.sleigh._t = setInterval(() => { if (E.step !== s || s.mode !== 'input') return clearInterval(GAMES.sleigh._t); GAMES.sleigh.tvLive(E, s); }, 200); } }
+};
+
+/* ================= Poker Face (hold still) ================= */
+GAMES.poker = {
+  title: 'Poker Face', tag: 'Hold still. Don’t laugh.', color: '#f15bb5',
+  icon: ICON('<circle cx="32" cy="32" r="22"/><path d="M22 26h6M36 26h6M22 42h20"/>'),
+  how: ['Hold your phone flat in your hand. When it says GO, don’t move it.', 'For 30 seconds the TV throws terrible jokes and dares at you.', 'Your phone feels every flinch and giggle. Stillest player wins.'],
+  options: [{ k: 'len', label: 'Round length', def: 30, choices: [[20, '20 s'], [30, '30 s'], [45, '45 s']] }],
+  say: 'Poker Face. Whatever happens, keep it together.',
+  boardEvery: 3,
+  start(E) { E.g.n = 0; this.advance(E); },
+  advance(E) {
+    E.g.n++;
+    const ps = E.players().map(p => p.pid);
+    const lines = shuffle(E.bank('poker', POKER, 3).concat(E.bank('pokerroom', POKER_ROOM, 2).map(t => t.replace(/\{n\}/g, E.name(pick(ps))))));
+    const goAt = Date.now() + 6000, len = E.opts.len * 1000;
+    const s = { scr: 'still', time: (6000 + len) / 1000 + 1, label: `Round ${E.g.n}`, music: false, timer: false, jit: {}, flinch: {}, nom: [], goAt, endAt: goAt + len, lines, line: -1, nextLabel: 'Stop round' };
+    E.open(s);
+    E.later(() => E.say('Phones flat in your hand. Get still.'), 600);
+    E.later(() => { E.sfx('stamp'); E.say('Go. Nobody move.'); E.changed(); }, 6000);
+    const gap = len / (lines.length + 1);
+    lines.forEach((t, i) => E.later(() => { s.line = i; E.say(t); E.live(); }, 6000 + gap * (i + .6)));
+    E.later(() => { s.deadline = Date.now(); }, 6000 + len);
+  },
+  phone(E, s, pid) { if (s.scr === 'still' && s.mode === 'input') return { scr: 'motion', mode: 'still', n: Date.now() >= s.goAt ? 1 : 0, answered: null }; return null; },
+  accept() { return false; },
+  live(E, s, pid, d) {
+    if (s.scr !== 'still' || !s.who.includes(pid)) return;
+    if (d && d.k === 'nomotion') { if (!s.nom.includes(pid)) s.nom.push(pid); return; }
+    const t = Date.now(); if (t < s.goAt || t > s.endAt) return;
+    const n = clamp(+(d && d.n) || 0, 0, 50);
+    s.jit[pid] = (s.jit[pid] || 0) + n;
+    s.prev = s.prev || {}; if (n > 4 && !(s.prev[pid] > 4)) { s.flinch[pid] = (s.flinch[pid] || 0) + 1; } s.prev[pid] = n;
+    E.live();
+  },
+  close(E, s) {
+    const players = s.who.filter(p => !s.nom.includes(p) && s.jit[p] !== undefined);
+    const order = players.sort((a, b) => s.jit[a] - s.jit[b]), pts = [1000, 750, 600, 480, 380, 300, 240, 200, 160, 130, 110, 100];
+    order.forEach((p, i) => { E.award(p, pts[i] || 100, s); E.res(p, { ok: i < 3, msg: i === 0 ? 'Stone cold. Stillest in the room!' : `#${i + 1} stillest · ${s.flinch[p] || 0} flinch${s.flinch[p] === 1 ? '' : 'es'}` }, s); E.stat(p, 'wobble', s.jit[p]); });
+    s.who.filter(p => !order.includes(p)).forEach(p => E.res(p, { ok: false, msg: s.nom.includes(p) ? 'Your phone has no motion sensor, so you sat this one out' : 'No movement data from your phone' }, s));
+    if (order[0]) E.stat(order[0], 'pokerwin');
+    E.show({ ...s, scr: 'stillEnd', order, end: true, res: s.res, nextLabel: null });
+    if (order[0]) E.later(() => E.say(`${E.name(order[0])} has the best poker face in the room. ${order.length > 1 ? E.name(order[order.length - 1]) + ', you did not.' : ''}`), 800);
+  },
+  tv(E, s) {
+    const max = Math.max(20, ...Object.values(s.jit));
+    const meters = s.who.map(p => `<div class="pmeter ${s.nom.includes(p) ? 'off' : ''}" data-p="${esc(p)}" style="--c:${E.p(p).col}">${E.av(p, 'sm')}<span class="nm">${esc(E.name(p))}</span><span class="bar"><i style="width:${Math.min(100, (s.jit[p] || 0) / max * 100)}%"></i></span><b class="fl">${s.flinch[p] ? '😬'.repeat(Math.min(5, s.flinch[p])) : ''}</b></div>`).join('');
+    if (s.scr === 'stillEnd') return `<div class="x-poker end"><div class="raceWin">${s.order[0] ? E.av(s.order[0], 'xl') + `<b>${esc(E.name(s.order[0]))}: best poker face</b>` : '<b>No motion data</b>'}</div><div class="pmeters">${s.order.map((p, i) => `<div class="pmeter" style="--c:${E.p(p).col}"><span class="rk">${i + 1}</span>${E.av(p, 'sm')}<span class="nm">${esc(E.name(p))}</span><b>${s.flinch[p] || 0} flinch${s.flinch[p] === 1 ? '' : 'es'}</b></div>`).join('')}</div></div>`;
+    const pre = Date.now() < s.goAt;
+    return `<div class="x-poker"><div class="joke" id="joke">${pre ? 'Phones flat in your hand. Get still…' : s.line >= 0 ? esc(s.lines[s.line]) : 'Nobody move…'}</div><div class="pmeters">${meters}</div></div>`;
+  },
+  tvLive(E, s) {
+    if (s.scr !== 'still') return;
+    const j = document.getElementById('joke'); if (j) { const t = Date.now() < s.goAt ? 'Phones flat in your hand. Get still…' : s.line >= 0 ? s.lines[s.line] : 'Nobody move…'; if (j.textContent !== t) { j.textContent = t; j.classList.remove('pop'); void j.offsetWidth; j.classList.add('pop'); } }
+    const max = Math.max(20, ...Object.values(s.jit));
+    for (const el of document.querySelectorAll('.pmeter[data-p]')) { const p = el.dataset.p; const i = el.querySelector('i'); if (i) i.style.width = Math.min(100, (s.jit[p] || 0) / max * 100) + '%'; el.querySelector('.fl').textContent = s.flinch[p] ? '😬'.repeat(Math.min(5, s.flinch[p])) : ''; el.classList.toggle('off', s.nom.includes(p)); }
+  }
+};
+
+/* ================= The Long Game (predictions) ================= */
+GAMES.longgame = {
+  title: 'The Long Game', tag: 'Predict tonight. Paid at the end.', color: '#fee440',
+  icon: ICON('<circle cx="32" cy="34" r="20"/><path d="M32 22v12l8 6M24 6h16"/>'),
+  how: ['Play this first! Make three secret predictions about tonight.', 'Who wins the night? Who comes last? Who wins the most games?', 'Predictions are sealed until the Awards Ceremony, where right guesses pay out big.'],
+  options: [],
+  say: 'The Long Game. Make your predictions. We will see who called it.',
+  boardEvery: 99,
+  start(E) { E.night.pred = E.night.pred || {}; E.g.i = 0; this.advance(E); },
+  advance(E) {
+    if (E.g.i >= LONGQ.length) return E.finish();
+    const q = LONGQ[E.g.i++];
+    E.open({ scr: 'pred', q, cands: E.players().map(p => p.pid), time: 25, label: `Prediction ${E.g.i} of ${LONGQ.length}` });
+  },
+  validate(E, s, pid, d) { return s.cands.includes(String(d)) ? String(d) : null; },
+  phone(E, s, pid) { if (s.scr === 'pred' && s.mode === 'input') return { scr: 'pick', prompt: s.q.q + ' (you can pick yourself)', people: peopleOf(E, s.cands, null), answered: s.ans[pid] ? s.ans[pid].v : null }; return null; },
+  close(E, s) {
+    for (const [p, a] of Object.entries(s.ans)) { const r = E.night.pred[p] = E.night.pred[p] || {}; r[s.q.k] = a.v; E.res(p, { ok: true, msg: 'Sealed until the finale 🔒' }, s); }
+    E.show({ ...s, scr: 'predSealed', n: Object.keys(s.ans).length, end: true, res: s.res }); E.sfx('stamp');
+  },
+  over() { return `<div class="center"><div class="bigemoji">🔒</div><h2>Predictions sealed</h2><p class="muted big">They pay out at the Awards Ceremony. Play it last!</p></div>`; },
+  tv(E, s) {
+    if (s.scr === 'pred') return `<div class="center"><div class="bigemoji">🔮</div><h2>${esc(s.q.q)}</h2><p class="muted big">Secretly predict on your phone. Worth ${fmt(s.q.pts)} at the finale.</p></div>`;
+    return `<div class="center"><div class="bigemoji stamp-in">🔒</div><h2>${s.n} predictions sealed</h2><p class="muted big">${esc(s.q.q)}</p></div>`;
+  }
+};
+
+/* ================= Awards Ceremony (finale) ================= */
+const AWARDS = [
+  { k: 'fooled', t: 'Most Gullible', d: 'Got fooled by the most mind-blowing facts', e: '🤡' },
+  { k: 'allin', t: 'High Roller', d: 'Went all in more than anyone', e: '🎰' },
+  { k: 'allinlost', t: 'Should Have Folded', d: 'Lost the most all-in bets', e: '💸' },
+  { k: 'mindreader', t: 'Mind Reader', d: 'Read the Hot Seat best', e: '🔮' },
+  { k: 'known', t: 'Open Book', d: 'Everyone knew their answers', e: '📖' },
+  { k: 'roomright', t: 'Knows Everybody', d: 'Aced The Room Knows', e: '🧠' },
+  { k: 'agent', t: 'Secret Agent', d: 'Pulled off their mission', e: '🕵️' },
+  { k: 'spotter', t: 'Lie Detector', d: 'Spotted the most secret missions', e: '🔎' },
+  { k: 'hero', t: 'Bomb Squad', d: 'Entered the winning code', e: '💣' },
+  { k: 'wrongcode', t: 'Chaos Agent', d: 'Entered the most wrong codes', e: '🧨' },
+  { k: 'photovotes', t: 'Camera Ready', d: 'Most photo votes of the night', e: '📸' },
+  { k: 'racewin', t: 'Speed Demon', d: 'Won the most sleigh races', e: '🛷' },
+  { k: 'pokerwin', t: 'Stone Cold', d: 'Best poker face', e: '🗿' },
+  { k: 'wobble', t: 'Absolute Jelly', d: 'Shook the most during Poker Face', e: '🍮' },
+];
+GAMES.awards = {
+  title: 'Awards Ceremony', tag: 'The grand finale. Play last.', color: '#ffd166',
+  icon: ICON('<path d="M20 8h24v14a12 12 0 0 1-24 0z"/><path d="M20 12h-8a8 8 0 0 0 8 10M44 12h8a8 8 0 0 1-8 10M32 34v10M22 56h20M26 44h12v12H26z"/>'),
+  how: ['The night’s real data, turned into awards.', 'The Long Game predictions pay out.', 'Then the overall champion of the night is crowned.'],
+  options: [],
+  say: 'Ladies and gentlemen, welcome to the Jingle Jam Awards!',
+  boardEvery: 99,
+  start(E) {
+    const st = E.night.stats || {}, steps = [{ scr: 'aintro' }];
+    const pred = E.night.pred || {};
+    if (Object.keys(pred).length) steps.push({ scr: 'apred' });
+    for (const a of shuffle(AWARDS.slice())) {
+      const vals = Object.entries(st).filter(([p, o]) => E.p(p) && o[a.k] > 0).map(([p, o]) => [p, o[a.k]]);
+      if (!vals.length) continue;
+      const top = Math.max(...vals.map(v => v[1])); const w = vals.filter(v => v[1] === top).map(v => v[0]);
+      steps.push({ scr: 'award', a, w, n: top });
+      if (steps.length > 9) break;
+    }
+    steps.push({ scr: 'achamp' });
+    E.g.steps = steps; E.g.i = 0; this.advance(E);
+  },
+  advance(E) {
+    const st = E.g.steps[E.g.i++]; if (!st) return E.finish();
+    if (st.scr === 'apred') {
+      const ranked = E.all().sort((a, b) => b.score - a.score), hist = E.st.history || [];
+      const wins = {}; hist.forEach(h => wins[h.pid] = (wins[h.pid] || 0) + 1);
+      const topW = Math.max(0, ...Object.values(wins));
+      const truth = { win: [ranked[0] && ranked[0].pid], last: [ranked[ranked.length - 1] && ranked[ranked.length - 1].pid], most: Object.keys(wins).filter(p => wins[p] === topW && topW > 0) };
+      const res = {};
+      for (const [p, r] of Object.entries(E.night.pred)) for (const q of LONGQ) if (r[q.k] && truth[q.k].includes(r[q.k])) { res[p] = res[p] || []; res[p].push(q); }
+      st.truth = truth; st.hits = res;
+      E.show({ ...st, label: 'The Long Game pays out', end: false });
+      for (const [p, qs] of Object.entries(res)) { const pts = qs.reduce((a, q) => a + q.pts, 0); E.award(p, pts); E.res(p, { ok: true, msg: `Your predictions paid ${fmt(pts)}!` }); }
+      E.sfx('drumroll'); E.say('The Long Game. Who called it?'); return;
+    }
+    if (st.scr === 'award') { E.show({ ...st, label: 'And the award goes to…' }); st.w.forEach(p => { E.award(p, 150); E.res(p, { ok: true, msg: `You won ${st.a.t}! ${st.a.e}` }); }); E.sfx('drumroll'); E.later(() => { E.say(`${st.a.t}: ${st.w.map(E.name).join(' and ')}!`); E.sfx('cheer'); }, 1800); return; }
+    if (st.scr === 'achamp') { const top = E.all().sort((a, b) => b.score - a.score); E.show({ ...st, top: top.slice(0, 3).map(p => p.pid), rest: top.slice(3).map(p => p.pid), label: 'Champion of the night' }); E.sfx('fanfare'); E.confetti(300); E.later(() => E.confetti(200, [.5, .7]), 1500); if (top[0]) E.later(() => E.say(`Your Jingle Jam champion of the night: ${E.name(top[0].pid)}!`), 1200); return; }
+    E.show({ ...st, label: 'Welcome' });
+  },
+  close() {},
+  over(E) { return `<div class="center"><div class="bigemoji">🏆</div><h2>That’s a wrap!</h2><p class="muted big">Thanks for playing Jingle Jam Live.</p></div>`; },
+  tv(E, s) {
+    if (s.scr === 'aintro') return `<div class="center x-awards"><div class="bigemoji spin">🏆</div><h2>The Jingle Jam Awards</h2><p class="muted big">Tonight’s real data. No mercy.</p></div>`;
+    if (s.scr === 'apred') return `<div class="x-pred"><h2>The Long Game: who called it?</h2>${LONGQ.map(q => `<div class="prow2"><span class="pq2">${esc(q.q)}</span><span class="pa">${(s.truth[q.k] || []).filter(Boolean).map(p => E.chip(p)).join(' ') || '—'}</span><span class="ph2">${Object.entries(s.hits).filter(([p, qs]) => qs.includes(q)).map(([p]) => E.av(p, 'sm')).join('') || '<span class="muted">nobody</span>'}</span></div>`).join('')}</div>`;
+    if (s.scr === 'award') return `<div class="center x-award"><div class="bigemoji">${s.a.e}</div><h2 class="atitle">${esc(s.a.t)}</h2><p class="muted big">${esc(s.a.d)}</p><div class="awin">${s.w.map(p => `<div class="cw">${E.av(p, 'xl')}<b>${esc(E.name(p))}</b></div>`).join('')}</div></div>`;
+    if (s.scr === 'achamp') { const ord = [1, 0, 2].filter(i => s.top[i]); return `<div class="over"><h1>Champion of the night</h1><div class="podium">${ord.map(i => { const p = E.p(s.top[i]); return `<div class="pod p${i + 1}" style="--c:${p.col}"><div class="pav">${esc(p.av)}</div><div class="pname">${esc(p.name)}</div><div class="pscore">${fmt(p.score)}</div><div class="step"><span>${i + 1}</span></div></div>`; }).join('')}</div>${s.rest.length ? `<div class="rest">${s.rest.map((p, i) => `<span>${i + 4}. ${esc(E.name(p))} <b>${fmt(E.p(p).score)}</b></span>`).join('')}</div>` : ''}</div>`; }
+    return '';
+  }
+};

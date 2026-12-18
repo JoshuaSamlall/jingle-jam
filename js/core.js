@@ -89,6 +89,7 @@ const AU = {
       case 'drumroll': for (let i = 0; i < 26; i++) this.noise(t + i * .055, .07, { g: .05 + i * .006, f: 900, type: 'bandpass', q: .7 }); this.noise(t + 1.5, 1.4, { g: .35, f: 5000 }); this.osc(80, t + 1.5, .5, { g: .5, to: 40 }); break;
       case 'fanfare': [['C5', 0, .25], ['E5', .14, .25], ['G5', .28, .25], ['C6', .42, 1.4]].forEach(([n, dt, d]) => { this.osc(this.hz(n), t + dt, d, { type: 'sawtooth', g: .09 }); this.osc(this.hz(n) * 1.005, t + dt, d, { type: 'square', g: .04 }); this.bell(this.hz(n) * 2, t + dt, d, .07); }); break;
       case 'cheer': for (let i = 0; i < 6; i++) this.noise(t + i * .04, .6, { g: .05, f: 1800 + i * 300, type: 'bandpass', q: .5 }); break;
+      case 'boom': this.noise(t, 2.2, { g: .9, f: 600, to: 60, type: 'lowpass' }); this.osc(60, t, 1.6, { g: .8, to: 25 }); this.noise(t, .3, { g: .6, f: 3000 }); break;
       case 'clap': this.noise(t, .08, { g: .25, f: 1200, type: 'bandpass', q: .8 }); break;
       case 'reveal': B('G5', 0, .3, .14); B('C6', .1, .3, .14); B('E6', .2, .9, .16); break;
     }

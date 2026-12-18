@@ -79,7 +79,7 @@ const Player = (() => {
   /* ---------- rendering ---------- */
   function topbar() {
     const v = view, m = v.me;
-    return `<div class="ptop" style="--c:${m.col}"><span class="ptav">${esc(m.av)}</span><span class="pnm">${esc(m.name)}</span><span class="pdot ${status === 'open' ? 'ok' : 'bad'}"></span><span class="psc"><b>${fmt(m.score)}</b> pts · #${m.rank}</span></div>${v.input && deadline ? `<div class="ptimer"><i id="ptbar"></i></div>` : ''}`;
+    return `<div class="ptop" style="--c:${m.col}"><span class="ptav">${esc(m.av)}</span><span class="pnm">${esc(m.name)}</span>${m.mission ? '<button class="mbtn" id="mbtn" aria-label="My secret mission">🕵️</button>' : ''}<span class="pdot ${status === 'open' ? 'ok' : 'bad'}"></span><span class="psc"><b>${fmt(m.score)}</b> pts · #${m.rank}</span></div>${v.input && deadline ? `<div class="ptimer"><i id="ptbar"></i></div>` : ''}`;
   }
   function render() {
     const v = view; if (!v) return;
@@ -141,6 +141,25 @@ const Player = (() => {
         return `<div class="pjudge"><p class="pprompt">Judging <b>${esc(v.singer)}</b></p><button class="cheer" id="cheer">CHEER</button>
           <div class="rxrow">${['👏', '🔥', '😂', '❤️', '🎄', '😱'].map(e => `<button class="rxb" data-e="${e}">${e}</button>`).join('')}</div>
           <label class="slab">Your score <b id="jv">${me.j || 7}</b>/10</label><input type="range" id="jr" min="1" max="10" step="1" value="${me.j || 7}"><p class="muted small">Your score counts when the host ends the song. You can change it any time.</p></div>`;
+      case 'wager':
+        if (v.answered) return answeredView('Bet placed!', `${v.opts[v.answered.a]} · ${['', 'Hunch 1×', 'Pretty sure 2×', 'ALL IN 3×'][v.answered.w]}`);
+        return `<div class="pq"><p class="pprompt">${esc(v.prompt)}</p></div><div class="ptiles n${v.opts.length} ${v.opts.length === 2 ? 'two' : ''}" id="wt">${v.opts.map((o, i) => `<button class="ptile wt" data-i="${i}" style="--tc:${TILE[i].c}"><span class="shape">${TILE[i].s}</span><span>${esc(o)}</span></button>`).join('')}</div>
+          <div class="betrow" id="bets" hidden><p class="betq">How sure are you?</p><div class="bets"><button data-w="1">Hunch<b>1×</b></button><button data-w="2">Pretty sure<b>2×</b></button><button data-w="3" class="allin">ALL IN<b>3×</b></button></div></div>`;
+      case 'survey':
+        if (v.answered) return answeredView('Survey done!', 'Your answers are hidden… for now. Watch the TV.');
+        return `<div class="psurvey" id="sv"></div>`;
+      case 'keypad':
+        return `<div class="pkey"><div class="intel"><h3>🔎 Your secret clues</h3>${v.clues.map(c => `<p>${esc(c)}</p>`).join('')}<small>Read them out loud!</small></div>
+          <div class="entry" id="ke">${Array.from({ length: v.L }, () => '<span></span>').join('')}</div>
+          <div class="keys">${v.syms.map(x => `<button class="key" data-s="${x}">${x}</button>`).join('')}</div>
+          <div class="prow"><button class="ghostbtn" id="kclr">Clear</button><button class="big go" id="kgo" disabled>Enter code</button></div>
+          <p class="kstrikes">Strikes: ${'❌'.repeat(v.strikes)}${'⬜'.repeat(Math.max(0, 3 - v.strikes))}</p></div>`;
+      case 'camera':
+        if (v.answered) return answeredView('Photo sent!', 'It’s on the TV. No names… yet.');
+        return `<div class="pq"><p class="pprompt">📸 ${esc(v.prompt)}</p></div><div class="pcam"><img id="cprev" hidden alt=""><label class="big go camlab" id="clab">Open camera<input type="file" id="cfile" accept="image/*" capture="user" hidden></label>
+          <div class="prow" id="crow" hidden><label class="ghostbtn">Retake<input type="file" id="cfile2" accept="image/*" capture="user" hidden></label><button class="big go" id="csend">Send it</button></div><p class="perr" id="perr"></p></div>`;
+      case 'motion':
+        return `<div class="pmotion ${v.mode}" id="pm"></div>`;
     }
     return `<div class="pwait"><h2>Eyes on the TV</h2></div>`;
   }
@@ -150,6 +169,62 @@ const Player = (() => {
     if (view && view.scr === 'guess') { const i = $('#pin'); if (i) { const t = $('#gtried'); if (t && i.value) t.insertAdjacentHTML('afterbegin', `<span>${esc(i.value)}</span>`); i.value = ''; i.focus(); } }
     buzz([40, 40, 40]);
   }
+  function shrinkImage(file) {
+    return new Promise((ok, bad) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { const k = Math.min(1, 720 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); let q = .72, d = c.toDataURL('image/jpeg', q); while (d.length > 260000 && q > .3) { q -= .12; d = c.toDataURL('image/jpeg', q); } ok(d); };
+      img.onerror = bad; img.src = url;
+    });
+  }
+  const Survey = {
+    sid: null, i: 0, ans: {},
+    init(v) {
+      if (this.sid !== v.sid) { this.sid = v.sid; this.i = 0; this.ans = {}; }
+      this.v = v; this.draw();
+    },
+    draw() {
+      const v = this.v, q = v.qs[this.i], el = $('#sv'); if (!el || !q) return;
+      el.innerHTML = `<p class="svp">Question ${this.i + 1} of ${v.qs.length} · <b>answers get revealed on the TV!</b></p><p class="pprompt">${esc(q.q)}</p>` + (q.t === 'yn'
+        ? `<div class="ptiles two"><button class="ptile" data-y="1" style="--tc:${TILE[2].c}"><span class="shape">👍</span><span>Yes</span></button><button class="ptile" data-y="0" style="--tc:${TILE[3].c}"><span class="shape">👎</span><span>No</span></button></div>`
+        : `<form class="pform" id="svf"><div class="numrow"><input id="svn" inputmode="decimal" type="text" placeholder="0" autocomplete="off"><span class="unit">${esc(q.unit)}</span></div><button class="big go">Next</button></form>`);
+      $$('#sv .ptile').forEach(b => b.onclick = () => this.put(q.id, +b.dataset.y));
+      const f = $('#svf'); if (f) { setTimeout(() => $('#svn') && $('#svn').focus(), 80); f.onsubmit = e => { e.preventDefault(); const n = parseFloat($('#svn').value.replace(/,/g, '')); if (!isFinite(n) || n < 0) return; this.put(q.id, n); }; }
+      fitPhone();
+    },
+    put(id, val) { this.ans[id] = val; buzz(10); this.i++; if (this.i >= this.v.qs.length) act({ ans: this.ans }); else this.draw(); }
+  };
+  const Motion = {
+    armed: false, ok: null, acc: 0, tap: 0, prev: null, t: null, mode: '', go: 0, last: 0,
+    onMove: null,
+    async arm() {
+      try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') { const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') this.ok = false; } } catch { this.ok = false; }
+      this.armed = true; this.prev = null; this.acc = 0;
+      if (!this.onMove) this.onMove = e => { const a = e.accelerationIncludingGravity || e.acceleration; if (!a || a.x === null) return; this.ok = true; this.last = Date.now(); const p = this.prev; this.prev = { x: a.x, y: a.y, z: a.z }; if (!p) return; const d = Math.abs(a.x - p.x) + Math.abs(a.y - p.y) + Math.abs(a.z - p.z); this.acc += this.mode === 'still' ? Math.max(0, d - .35) : d; };
+      addEventListener('devicemotion', this.onMove);
+      setTimeout(() => { if (this.ok !== true) { this.ok = false; if (this.mode === 'still') live({ k: 'nomotion' }); this.draw(); } }, 1500);
+      clearInterval(this.t);
+      this.t = setInterval(() => {
+        if (!this.go) { this.acc = 0; this.tap = 0; return; }
+        if (this.mode === 'shake') { const n = Math.min(40, this.acc / 3 + this.tap); this.acc = 0; this.tap = 0; if (n > 0) live({ k: 'e', n: +n.toFixed(1) }); }
+        else { const n = this.acc; this.acc = 0; if (this.ok) live({ k: 'j', n: +n.toFixed(2) }); }
+      }, this.mode === 'shake' ? 150 : 300);
+      this.draw();
+    },
+    stop() { if (this.onMove) removeEventListener('devicemotion', this.onMove); clearInterval(this.t); this.armed = false; this.ok = null; this.go = 0; },
+    screen(v) { if (this.mode !== v.mode && this.armed) this.stop(); this.mode = v.mode; this.go = v.n; this.title = v.title; this.draw(); if (this.armed) { /* keep running across re-renders */ addEventListener('devicemotion', this.onMove); } },
+    draw() {
+      const el = $('#pm'); if (!el) return;
+      const shake = this.mode === 'shake';
+      if (!this.armed) { el.innerHTML = `<div class="mico">${shake ? '🛷' : '🗿'}</div><h2>${shake ? 'Grip your phone tight!' : 'Hold your phone flat in your hand'}</h2><button class="big go" id="marm">${shake ? 'Tap to start your engine' : 'Tap, then hold still'}</button><p class="muted">Your phone’s motion sensor does the work.</p>`; $('#marm').onclick = () => this.arm(); return; }
+      if (this.title) { el.innerHTML = `<div class="mico">🏁</div><h2>${esc(this.title)}</h2><p class="muted">Watch the TV!</p>`; return; }
+      if (!this.go) { el.innerHTML = `<div class="mico pulse">${shake ? '🛷' : '🗿'}</div><h2>Get ready…</h2><p class="muted">${shake ? 'Shake when the TV says GO' : 'Hold still from GO'}</p>`; return; }
+      if (shake) { el.innerHTML = `<div class="mico shakeit">🛷</div><h2 class="shout">SHAKE!</h2>${this.ok === false ? '<p class="muted">No motion sensor found. Tap like mad instead:</p>' : '<p class="muted">Or tap like mad:</p>'}<button class="tapbtn" id="mtap">TAP</button>`; $('#mtap').onclick = () => { this.tap += 7; buzz(5); }; return; }
+      el.innerHTML = this.ok === false ? `<div class="mico">🙈</div><h2>No motion sensor on this phone</h2><p class="muted">You sit this one out. Try not to laugh anyway!</p>` : `<div class="mico">🗿</div><h2 class="shout">FREEZE</h2><p class="muted">Don’t move. Don’t laugh. Your phone can feel it.</p>`;
+    }
+  };
+  document.addEventListener('click', e => {
+    if (e.target.closest('#mbtn')) { const m = view && view.me && view.me.mission; if (!m) return; let o = $('#mover'); if (o) { o.remove(); return; } o = document.createElement('div'); o.id = 'mover'; o.innerHTML = `<div class="mcard"><small>🕵️ Your secret mission</small><p>${esc(m)}</p><button class="big go">Hide it</button></div>`; document.body.append(o); o.onclick = () => o.remove(); }
+  });
   function bind(v) {
     $$('.ptile').forEach(b => b.onclick = () => act(+b.dataset.i));
     $$('.pvote').forEach(b => b.onclick = () => act(+b.dataset.id));
@@ -174,6 +249,28 @@ const Player = (() => {
       $('#plock').onclick = () => seq.length === 4 && act({ order: seq });
     }
     if (v.scr === 'draw') Pad.init(v);
+    if (v.scr !== 'motion') Motion.stop();
+    if (v.scr === 'wager' && !v.answered) {
+      let pickA = null;
+      $$('.wt').forEach(b => b.onclick = () => { pickA = +b.dataset.i; $$('.wt').forEach(x => x.classList.toggle('sel', x === b)); $('#bets').hidden = false; buzz(10); fitPhone(); });
+      $$('#bets button').forEach(b => b.onclick = () => { if (pickA !== null) act({ a: pickA, w: +b.dataset.w }); });
+    }
+    if (v.scr === 'survey' && !v.answered) Survey.init(v);
+    if (v.scr === 'keypad') {
+      let seq = [];
+      const draw = () => { $$('#ke span').forEach((el, i) => { el.textContent = seq[i] || ''; el.classList.toggle('on', !!seq[i]); }); $('#kgo').disabled = seq.length !== v.L; };
+      $$('.key').forEach(b => b.onclick = () => { if (seq.length < v.L) { seq.push(b.dataset.s); buzz(10); draw(); } });
+      $('#kclr').onclick = () => { seq = []; draw(); };
+      $('#kgo').onclick = () => { if (seq.length === v.L) { act({ code: seq }); $('#kgo').disabled = true; $('#kgo').textContent = 'Sending…'; } };
+    }
+    if (v.scr === 'camera' && !v.answered) {
+      let data = null;
+      const onFile = async f => { if (!f) return; try { data = await shrinkImage(f); $('#cprev').src = data; $('#cprev').hidden = false; $('#clab').hidden = true; $('#crow').hidden = false; fitPhone(); } catch { feedback('Couldn’t read that photo. Try again.'); } };
+      $('#cfile').onchange = e => onFile(e.target.files[0]);
+      $('#cfile2').onchange = e => onFile(e.target.files[0]);
+      $('#csend').onclick = () => { if (data) { act({ img: data }); $('#csend').textContent = 'Sending…'; $('#csend').disabled = true; } };
+    }
+    if (v.scr === 'motion') Motion.screen(v);
     if (v.scr === 'judge') {
       let last = 0;
       $('#cheer').onclick = () => { const n = Date.now(); if (n - last < 120) return; last = n; live({ k: 'cheer' }); buzz(8); const b = $('#cheer'); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); };
