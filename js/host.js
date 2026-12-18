@@ -160,6 +160,8 @@ const Host = (() => {
   function openSetup(gid) { AU.init(); ST.phase = 'setup'; ST.gid = gid; const G = GAMES[gid]; ST.opts = {}; (G.options || []).forEach(o => ST.opts[o.k] = o.def); AU.sfx('whoosh'); changed(); }
   function startGame() {
     const G = GAMES[ST.gid];
+    const n = E.players().length, need = G.min || 1;
+    if (n < need) { toast(n === 0 ? 'Nobody has joined yet. Scan the QR code with a phone first.' : `${G.title} needs at least ${need} phones. ${n} connected so far.`, true); AU.sfx('buzz'); return; }
     ST.phase = 'game'; ST.g = {}; ST.items = 0; ST.step = null;
     ST.order.forEach(p => P()[p].gscore = 0); ST.snap = Object.fromEntries(ST.order.map(p => [p, 0]));
     if (G.say) VOICE.say(G.say);
@@ -197,13 +199,19 @@ const Host = (() => {
 
   /* ---------- TV rendering ---------- */
   const app = () => $('#app');
+  let netDetail = {};
+  function netPill() {
+    const ok = netStatus === 'ready';
+    const txt = ok ? `Room open · ${E.all().filter(p => isActive(p.pid)).length} phones connected` : ({ starting: 'Opening the room…', reconnecting: 'Can’t reach the game server. Retrying…', offline: 'No internet on this laptop' }[netStatus] || 'Connecting…');
+    return `<span class="netpill ${ok ? 'ok' : 'bad'}"><i></i>${esc(txt)}</span>`;
+  }
   function header() {
     const G = GAMES[ST.gid];
     const url = joinUrl(ST.code);
     const shortUrl = url.replace(/^https?:\/\//, '').replace(/\?.*/, '');
     const sub = ST.phase === 'game' && ST.step && ST.step.label ? ST.step.label : ST.phase === 'board' ? 'Scoreboard' : '';
     return `<header class="topbar">
-      <div class="brand" data-act="hub" title="Back to the game menu">Jingle Jam <b>Live</b></div>
+      <div class="brandwrap"><div class="brand" data-act="hub" title="Back to the game menu">Jingle Jam <b>Live</b></div><div id="netpill">${netPill()}</div></div>
       <div class="gtitle">${G && ST.phase !== 'hub' ? `<span>${esc(G.title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}` : ''}</div>
       <div class="joinpill"><div class="qr">${qrSvg(url)}</div><div><small>Join at ${esc(shortUrl)}</small><b>${esc(ST.code)}</b></div></div>
     </header>`;
@@ -227,7 +235,7 @@ const Host = (() => {
   function renderTV() {
     const s = ST.step;
     const key = ST.phase + '|' + (ST.gid || '') + '|' + (ST.phase === 'game' && s ? s.id : '');
-    const statusBanner = netStatus === 'ready' ? '' : `<div class="netbanner">${esc({ starting: 'Opening the room…', waiting: 'Reclaiming room ' + ST.code + '… (a few seconds)', reconnecting: 'Reconnecting to the game server…', offline: 'Can’t reach the game server. Check the internet connection.', incompatible: 'This browser can’t host. Try Chrome or Edge.' }[netStatus] || netStatus)}</div>`;
+    const statusBanner = netStatus === 'ready' || netStatus === 'starting' ? '' : `<div class="netbanner">${esc({ starting: 'Opening the room…', waiting: 'Reclaiming room ' + ST.code + '… (a few seconds)', reconnecting: 'Reconnecting to the game server…', offline: 'Can’t reach the game server. Check the internet connection.', incompatible: 'This browser can’t host. Try Chrome or Edge.' }[netStatus] || netStatus)}</div>`;
     if (key !== lastKey) {
       lastKey = key;
       let body = '';
@@ -248,6 +256,7 @@ const Host = (() => {
     renderLive();
   }
   function renderLive() {
+    const np = $('#netpill'); if (np) np.innerHTML = netPill();
     if (ST.phase === 'hub' || ST.phase === 'setup') { const l = $('#lobbyPlayers'); if (l) l.innerHTML = lobbyPlayersHTML(); const c = $('#pcount'); if (c) c.textContent = E.all().length; const nb = $('#nightboard'); if (nb) nb.innerHTML = nightHTML(); }
     const a = $('#answered'), s = ST.step;
     if (a && s && s.who) {
@@ -265,7 +274,7 @@ const Host = (() => {
     el.textContent = paused ? 'II' : Math.ceil(left / 1000);
     const arc = $('#tarc'); if (arc) { arc.style.strokeDashoffset = String(276.5 * (1 - k)); arc.classList.toggle('hot', left < 5500); }
   }
-  function toast(msg) { const t = $('#toasts'); if (!t) return; const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; t.append(d); setTimeout(() => d.remove(), 3500); }
+  function toast(msg, big) { const t = $('#toasts'); if (!t) return; const d = document.createElement('div'); d.className = 'toast' + (big ? ' big' : ''); d.textContent = msg; t.append(d); setTimeout(() => d.remove(), 3500); }
 
   function lobbyPlayersHTML() {
     const ps = E.all();
@@ -398,14 +407,19 @@ const Host = (() => {
     const small = matchMedia('(max-width: 820px)').matches;
     app().innerHTML = `<div class="welcome">
       <h1 class="logo">Jingle Jam <span>Live</span></h1>
-      <p class="lead">A party game hub for your TV. Everyone plays on their phone.</p>
-      ${small ? `<form class="wjoin" id="wj"><label for="wcode">Joining a game? Enter the code on the TV</label><input id="wcode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button class="big go">Join the game</button></form><p class="wor">or, to host on this screen</p>` : ''}
-      <div class="wbtns">
-        <button class="big ${small ? '' : 'go'}" id="newShow">Start a new game night</button>
-        ${fresh12 ? `<button class="big" id="resume">Resume room ${esc(saved.code)} (${Object.keys(saved.players).length} players)</button>` : ''}
+      <p class="lead">Party games on the TV. Everyone plays on their phone.</p>
+      <div class="wchoice ${small ? 'phonefirst' : ''}">
+        <section class="wcard wjoincard">
+          <div class="wic">📱</div><h2>Join a game</h2><p>On your phone. Type the 4-letter code shown on the TV, or scan the TV’s QR code with your camera.</p>
+          <form id="wj" class="wjrow"><input id="wcode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button class="big go">Join</button></form>
+        </section>
+        <section class="wcard whostcard">
+          <div class="wic">📺</div><h2>Host on this screen</h2><p>On the laptop plugged into the TV. This screen becomes the game show.</p>
+          ${fresh12 ? `<button class="big go" id="resume">Resume room ${esc(saved.code)} (${Object.keys(saved.players).length} players)</button>` : ''}
+          <button class="big ${fresh12 ? '' : 'go'}" id="newShow">${small ? 'Host on this phone anyway' : 'Start a new game night'}</button>
+          ${small ? '<p class="wwarn">You’re on a phone. Hosting works best on a laptop or TV. Guests use “Join a game”.</p>' : ''}
+        </section>
       </div>
-      <p class="muted">Tip: open this on the laptop that’s connected to the TV, then press F for full screen. Sound on!</p>
-      ${small ? '' : '<p class="muted small"><a href="?join">Joining as a player? Tap here.</a></p>'}
       <details class="howto"><summary>How to host (read me before the party)</summary><ol>
         <li>Plug the laptop into the TV, open <b>joshuasamlall.github.io/jingle-jam</b> in Chrome or Edge, and turn the sound up.</li>
         <li>Click <b>Start a new game night</b>, then press <b>F</b> for full screen.</li>
@@ -415,14 +429,14 @@ const Host = (() => {
         <li>If the page closes or refreshes, open the site again and press <b>Resume room</b>. Everyone keeps their spot and score (for 12 hours).</li>
         <li>Keep the laptop plugged in and set it not to sleep. Phones need internet (Wi-Fi or data). For karaoke, play the song on YouTube from any device.</li>
       </ol></details></div>`;
-    const wj = $('#wj'); if (wj) wj.onsubmit = e => { e.preventDefault(); const c = $('#wcode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) location.href = '?room=' + c + (LOCAL ? '&local=1' : ''); };
+    const wj = $('#wj'); if (wj) wj.onsubmit = e => { e.preventDefault(); const c = $('#wcode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) location.href = '?room=' + c + KEEPQ; else { let er = $('.wjerr'); if (!er) { er = document.createElement('p'); er.className = 'wjerr'; wj.after(er); } er.textContent = 'Room codes are 4 letters. Check the TV.'; } };
     $('#newShow').onclick = () => begin(fresh(Array.from({ length: 4 }, () => pick(CODECH.split(''))).join('')));
     if (fresh12) $('#resume').onclick = () => { saved.players && Object.values(saved.players).forEach(p => p.seen = 0); begin(saved); };
   }
   function begin(state) {
     AU.init(); VOICE.init();
     ST = state; store.set('jj-host', ST);
-    net = hostNet(ST.code, { onMsg, onStatus: s => { netStatus = s; renderTV(); if (s === 'ready') resendAll(); } });
+    net = hostNet(ST.code, { onMsg, onStatus: (s, d) => { netStatus = s; netDetail = d || {}; renderTV(); if (s === 'ready') resendAll(); } });
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
     tickT = setInterval(tick, 200);

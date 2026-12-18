@@ -16,6 +16,7 @@ const store = {
 };
 const PARAMS = new URLSearchParams(location.search);
 const LOCAL = PARAMS.has('local');
+const KEEPQ = ['local', 'ps', 'mq'].filter(k => PARAMS.has(k)).map(k => '&' + k + '=' + encodeURIComponent(PARAMS.get(k))).join('');
 const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🍪', '🔔', '🎁', '🐧', '🧝', '🌟', '🍕', '🧦', '🐻‍❄️', '🥧', '🦊', '🐸', '🦄', '👽', '🤖', '🐙', '🦖', '🎸', '🍩'];
 const COLORS = ['#ff5a5f', '#ffb400', '#00c2a8', '#3a86ff', '#c77dff', '#ff7ac6', '#8ac926', '#ff924c', '#4cc9f0', '#f15bb5', '#fee440', '#9bf6ff'];
 const TILE = [{ c: '#e63946', s: '★' }, { c: '#1b998b', s: '◆' }, { c: '#f4a300', s: '●' }, { c: '#3a6ff7', s: '▲' }, { c: '#9b5de5', s: '■' }, { c: '#f15bb5', s: '♥' }];
@@ -159,77 +160,132 @@ const VOICE = {
   }
 };
 
-/* ---------------- Networking: PeerJS (WebRTC) or BroadcastChannel (?local) ---------------- */
+/* ---------------- Networking ----------------
+   Two transports run side by side so one failing never stops the game:
+   1. PeerJS (WebRTC, direct phone-to-laptop) via the free PeerJS cloud.
+   2. A relay over secure WebSockets through a free public MQTT broker.
+   Phones send over whichever is up; the TV answers on the path the phone last used.
+   ?local=1 swaps both for BroadcastChannel (same-browser testing).
+   Test overrides: ?ps=host:port (own PeerJS server), ?mq=ws://host:port (own broker). */
 const PREFIX = 'jinglejamlive-v2-';
+const TOPIC = 'jinglejamlive/v2/';
+const MQ_URLS = PARAMS.get('mq') ? [PARAMS.get('mq')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+function peerOpts() {
+  const ps = PARAMS.get('ps'); if (!ps) return { debug: 0 };
+  const [host, port] = ps.split(':'); return { debug: 0, host, port: +port || 9000, path: '/', secure: false };
+}
+// Relay: one MQTT client that rotates through brokers until one connects.
+function relay(sub, onData, onState) {
+  let cli = null, i = 0, up = false, dead = false;
+  const start = () => {
+    if (dead) return;
+    if (typeof mqtt === 'undefined') { onState(false, 'missing'); return; }
+    const url = MQ_URLS[i % MQ_URLS.length];
+    let c;
+    try { c = mqtt.connect(url, { clientId: 'jj' + rid(12), clean: true, keepalive: 20, reconnectPeriod: 0, connectTimeout: 7000, protocolVersion: 4 }); }
+    catch { i++; setTimeout(start, 1500); return; }
+    cli = c;
+    c.on('connect', () => { c.subscribe(sub, { qos: 0 }, err => { if (!err && cli === c) { up = true; onState(true, url); } }); });
+    c.on('message', (t, buf) => { try { onData(JSON.parse(buf.toString())); } catch {} });
+    const fail = () => { if (cli !== c) return; cli = null; if (up) { up = false; onState(false, 'lost'); } try { c.end(true); } catch {} i++; setTimeout(start, 1500); };
+    c.on('close', fail); c.on('error', fail); c.on('offline', fail);
+  };
+  start();
+  return {
+    pub(topic, obj) { if (!cli || !up) return false; try { cli.publish(topic, JSON.stringify(obj), { qos: 0 }); return true; } catch { return false; } },
+    isUp: () => up,
+  };
+}
 function hostNet(code, { onMsg, onStatus }) {
   if (LOCAL) {
     const ch = new BroadcastChannel('jj-' + code);
     ch.onmessage = e => { const m = e.data; if (m.to === 'host') onMsg(m.from, m.data); };
-    setTimeout(() => onStatus('ready'), 30);
+    setTimeout(() => onStatus('ready', { peer: true, relay: true }), 30);
     return { send(cid, d) { ch.postMessage({ to: cid, data: d }); } };
   }
-  const conns = new Map(); let peer, retry = 0;
+  const conns = new Map(), via = {};
+  let peer, retry = 0, peerUp = false, relayUp = false, lastS = '';
+  const report = () => {
+    const s = peerUp || relayUp ? 'ready' : (navigator.onLine === false ? 'offline' : 'reconnecting');
+    const k = s + peerUp + relayUp; if (k === lastS) return; lastS = k; onStatus(s, { peer: peerUp, relay: relayUp });
+  };
+  const R = relay(TOPIC + code + '/h', m => { if (m && m.from && m.d) { via[m.from] = 'r'; onMsg(m.from, m.d); } }, up => { relayUp = up; report(); });
   const start = () => {
-    if (typeof Peer === 'undefined') { onStatus('offline'); return; }
-    peer = new Peer(PREFIX + code, { debug: 0 });
-    peer.on('open', () => { retry = 0; onStatus('ready'); });
+    if (typeof Peer === 'undefined') { report(); return; }
+    try { peer = new Peer(PREFIX + code, peerOpts()); } catch { setTimeout(start, 5000); return; }
+    peer.on('open', () => { retry = 0; peerUp = true; report(); });
     peer.on('connection', c => {
-      c.on('open', () => conns.set(c.peer, c));
-      c.on('data', d => { conns.set(c.peer, c); onMsg(c.peer, d); });
-      c.on('close', () => { if (conns.get(c.peer) === c) conns.delete(c.peer); onMsg(c.peer, { t: 'bye' }); });
+      const cid = (c.metadata && c.metadata.cid) || c.peer;
+      c.on('open', () => conns.set(cid, c));
+      c.on('data', d => { conns.set(cid, c); via[cid] = 'p'; onMsg(cid, d); });
+      c.on('close', () => { if (conns.get(cid) === c) { conns.delete(cid); if (via[cid] === 'p') delete via[cid]; } });
       c.on('error', () => {});
     });
-    peer.on('disconnected', () => { onStatus('reconnecting'); setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch {} }, 2000); });
+    peer.on('disconnected', () => { peerUp = false; report(); setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch {} }, 2000); });
     peer.on('error', e => {
-      if (e.type === 'unavailable-id') { onStatus('waiting'); try { peer.destroy(); } catch {} setTimeout(start, 4000); }
+      if (e.type === 'unavailable-id') { peerUp = false; report(); try { peer.destroy(); } catch {} setTimeout(start, 4000); }
       else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
-        onStatus('reconnecting');
+        peerUp = false; report();
         setTimeout(() => { try { if (peer.destroyed) start(); else if (peer.disconnected) peer.reconnect(); } catch {} }, Math.min(15000, 2000 * ++retry));
-      } else if (e.type === 'browser-incompatible') onStatus('incompatible');
+      }
     });
   };
   start();
-  return { send(cid, d) { const c = conns.get(cid); if (c && c.open) try { c.send(d); } catch {} } };
+  setTimeout(report, 9000); // say something even if neither path has answered yet
+  return {
+    send(cid, d) {
+      const c = conns.get(cid);
+      if (c && c.open && via[cid] !== 'r') { try { c.send(d); return; } catch {} }
+      if (R.pub(TOPIC + code + '/p/' + cid, d)) return;
+      if (c && c.open) try { c.send(d); } catch {}
+    },
+  };
 }
 function playerNet(code, { onMsg, onStatus }) {
-  let lastHeard = Date.now();
-  const heard = d => { lastHeard = Date.now(); onMsg(d); };
+  let lastHeard = 0;
+  const heard = d => { const first = !lastHeard || Date.now() - lastHeard > 15000; lastHeard = Date.now(); if (first) onStatus('open'); onMsg(d); };
   if (LOCAL) {
     const cid = rid(8), ch = new BroadcastChannel('jj-' + code);
     ch.onmessage = e => { if (e.data.to === cid) heard(e.data.data); };
-    setTimeout(() => onStatus('open'), 30);
-    return { send(d) { ch.postMessage({ to: 'host', from: cid, data: d }); }, isOpen: () => true };
+    setTimeout(() => onStatus('ready'), 30);
+    return { send(d) { ch.postMessage({ to: 'host', from: cid, data: d }); return true; }, isOpen: () => true, hostSeen: () => !!lastHeard };
   }
-  let peer, conn, timer;
+  const cid = rid(10);
+  let peer, conn, timer, relayUp = false;
+  const R = relay(TOPIC + code + '/p/' + cid, d => heard(d), up => { relayUp = up; if (up) onStatus(lastHeard ? 'open' : 'ready'); else if (!(conn && conn.open)) onStatus('lost'); });
   const retry = (ms = 2000) => { clearTimeout(timer); timer = setTimeout(connect, ms); };
   function connect() {
     if (!peer || peer.destroyed) { boot(); return; }
     if (peer.disconnected) { try { peer.reconnect(); } catch {} retry(3000); return; }
     if (!peer.open) { retry(1500); return; }
     try { if (conn) conn.close(); } catch {}
-    const c = conn = peer.connect(PREFIX + code, { reliable: true });
-    onStatus('connecting');
-    c.on('open', () => { if (conn === c) { lastHeard = Date.now(); onStatus('open'); } });
+    const c = conn = peer.connect(PREFIX + code, { reliable: true, metadata: { cid } });
+    c.on('open', () => { if (conn === c) onStatus(lastHeard ? 'open' : 'ready'); });
     c.on('data', d => { if (conn === c) heard(d); });
-    c.on('close', () => { if (conn === c) { onStatus('lost'); retry(); } });
+    c.on('close', () => { if (conn === c) retry(); });
     c.on('error', () => {});
     setTimeout(() => { if (conn === c && !c.open) retry(0); }, 9000);
   }
   function boot() {
-    if (typeof Peer === 'undefined') { onStatus('offline'); return; }
-    peer = new Peer({ debug: 0 });
+    if (typeof Peer === 'undefined') return;
+    try { peer = new Peer(peerOpts()); } catch { return; }
     peer.on('open', () => connect());
     peer.on('disconnected', () => setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch {} }, 1500));
     peer.on('error', e => {
-      if (e.type === 'peer-unavailable') { onStatus('nohost'); retry(3000); }
-      else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) { onStatus('lost'); retry(3000); }
+      if (e.type === 'peer-unavailable') retry(4000);
+      else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) retry(3000);
     });
   }
   boot();
-  // heartbeat: if the host goes quiet, reconnect
-  setInterval(() => { if (conn && conn.open && Date.now() - lastHeard > 14000) { onStatus('lost'); connect(); } }, 4000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && (!conn || !conn.open || Date.now() - lastHeard > 8000)) connect(); });
-  return { send(d) { if (conn && conn.open) try { conn.send(d); return true; } catch {} return false; }, isOpen: () => !!(conn && conn.open) };
+  setInterval(() => {
+    if (lastHeard && Date.now() - lastHeard > 14000) { lastHeard = 0; onStatus(relayUp || (conn && conn.open) ? 'nohost' : 'lost'); if (!(conn && conn.open)) connect(); }
+  }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (!conn || !conn.open)) connect(); });
+  const send = d => {
+    if (conn && conn.open) { try { conn.send(d); return true; } catch {} }
+    return R.pub(TOPIC + code + '/h', { from: cid, d });
+  };
+  return { send, isOpen: () => !!(conn && conn.open) || relayUp, hostSeen: () => !!lastHeard && Date.now() - lastHeard < 15000 };
 }
 
 /* ---------------- Effects: snow + confetti ---------------- */
@@ -278,7 +334,7 @@ function qrSvg(text) {
 }
 function joinUrl(code) {
   const u = location.origin + location.pathname.replace(/index\.html$/, '');
-  return u + '?room=' + code + (LOCAL ? '&local=1' : '');
+  return u + '?room=' + code + KEEPQ;
 }
 function countUp(el, from, to, ms = 1200) {
   if (!el) return; const t0 = performance.now();

@@ -5,7 +5,19 @@ const Player = (() => {
   let net, room, me = store.get(PKEY) || {}, view = null, key = '', deadline = 0, total = 0, paused = false, status = 'connecting', joined = false, wake = null;
   const app = () => $('#app');
   const send = d => net && net.send(d);
-  const act = d => { if (!view || !view.sid) return; send({ t: 'act', sid: view.sid, d }); buzz(25); };
+  let actT = 0;
+  const act = d => {
+    if (!view || !view.sid) return;
+    const ok = send({ t: 'act', sid: view.sid, d }); buzz(25);
+    clearTimeout(actT);
+    if (!ok) { netNote('Not connected right now. Reconnecting… tap again in a moment.'); return; }
+    const k0 = key; // if the TV hasn't answered in 4 s, say so instead of doing nothing
+    if (['choice', 'number', 'text', 'texts', 'vote', 'pick', 'order'].includes(view.scr)) actT = setTimeout(() => { if (key === k0 && view && view.input) netNote('The TV hasn’t answered yet. Check the TV is still open. Tap again if needed.'); }, 4000);
+  };
+  function netNote(msg) {
+    let n = $('#netnote'); if (!n) { n = document.createElement('div'); n.id = 'netnote'; document.body.append(n); }
+    n.textContent = msg; n.className = 'show'; clearTimeout(n._t); n._t = setTimeout(() => n.className = '', 5000);
+  }
   const live = d => { if (!view || !view.sid) return; send({ t: 'live', sid: view.sid, d }); };
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
   async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch {} }
@@ -28,21 +40,26 @@ const Player = (() => {
     $('#jf').onsubmit = e => {
       e.preventDefault();
       const name = $('#nm').value.replace(/\s+/g, ' ').trim(); if (!name) return;
-      if (!room) { const c = $('#rc').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return; room = c; history.replaceState(null, '', '?room=' + c + (LOCAL ? '&local=1' : '')); }
+      if (!room) { const c = $('#rc').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return; room = c; history.replaceState(null, '', '?room=' + c + KEEPQ); }
       me = { ...me, name, av: chosen, pid: me.pid || rid(10), room };
       store.set(PKEY, me); keepAwake(); connect();
     };
   }
   function connect() {
     joined = true; status = 'connecting';
-    app().innerHTML = `<div class="pwait"><div class="bigav bob">${esc(me.av)}</div><h2>Connecting to room ${esc(room)}…</h2><p class="muted" id="cstat"></p></div>`;
+    app().innerHTML = `<div class="pwait"><div class="bigav bob">${esc(me.av)}</div><h2>Connecting to room ${esc(room)}…</h2><p class="muted" id="cstat">Connecting to the internet…</p><button class="big" id="chg" style="display:none">Wrong code? Enter it again</button></div>`;
+    $('#chg').onclick = () => { joined = false; store.set(PKEY, { ...me, room: null }); location.href = '?join' + KEEPQ; };
+    setTimeout(() => { const b = $('#chg'); if (b && !view) b.style.display = ''; }, 9000);
     net = playerNet(room, { onMsg, onStatus });
   }
   function onStatus(s) {
     status = s;
-    if (s === 'open') hello();
-    const el = $('#cstat'); if (el) el.textContent = { nohost: 'Can’t find that room yet. Is the TV screen open? Retrying…', lost: 'Reconnecting…', offline: 'No connection. Check your Wi-Fi or data.', connecting: 'Connecting…' }[s] || '';
+    if (s === 'ready') hello();
+    const msg = { ready: `Online. Looking for room ${room} on the TV…`, open: 'Connected to the TV', nohost: `Can’t reach room ${room}. Is the TV screen still open? Retrying…`, lost: 'Connection dropped. Reconnecting…', offline: 'No internet. Check your Wi-Fi or data.' }[s] || '';
+    const el = $('#cstat'); if (el) el.textContent = msg;
     const dot = $('.pdot'); if (dot) dot.className = 'pdot ' + (s === 'open' ? 'ok' : 'bad');
+    if (view && (s === 'nohost' || s === 'lost')) netNote(msg);
+    if (s === 'open') { const n = $('#netnote'); if (n) n.className = ''; }
     if (s === 'nohost' && !view) { const h = $('.pwait h2'); if (h) h.textContent = `Looking for room ${room}…`; }
   }
   function hello() { send({ t: 'hello', pid: me.pid, name: me.name, av: me.av }); }
@@ -51,7 +68,7 @@ const Player = (() => {
   function onMsg(m) {
     if (!m) return;
     if (m.t === 'who') return hello();
-    if (m.t === 'kicked') { view = null; joined = false; store.set(PKEY, { ...me, room: null }); app().innerHTML = `<div class="pwait"><h2>You’ve been removed from the game</h2><p><a href="?room=${esc(room)}${LOCAL ? '&local=1' : ''}">Rejoin</a></p></div>`; return; }
+    if (m.t === 'kicked') { view = null; joined = false; store.set(PKEY, { ...me, room: null }); app().innerHTML = `<div class="pwait"><h2>You’ve been removed from the game</h2><p><a href="?room=${esc(room)}${KEEPQ}">Rejoin</a></p></div>`; return; }
     if (m.t === 'err') return feedback(m.msg);
     if (m.t === 'view') {
       view = m.v; paused = m.paused; total = m.tot || 0; deadline = m.rem ? Date.now() + m.rem : 0;
@@ -71,7 +88,20 @@ const Player = (() => {
     key = k;
     app().innerHTML = `<div class="pscreen">${topbar()}<div class="pbody scr-${esc(v.scr)}">${body(v)}</div></div>`;
     bind(v);
+    fitPhone();
   }
+  // Shrink a screen that is taller than the phone so nobody has to scroll or zoom. Inputs stay at 16px+ (no iOS auto-zoom).
+  function fitPhone() {
+    const pb = $('.pbody'); if (!pb) return;
+    pb.style.zoom = '';
+    const hasInput = !!pb.querySelector('input:not([type=range]),textarea');
+    for (let k = 0; k < 3; k++) {
+      const over = document.documentElement.scrollHeight - innerHeight; if (over <= 1) break;
+      const z = +pb.style.zoom || 1, h = pb.scrollHeight * z;
+      pb.style.zoom = Math.max(hasInput ? .76 : .62, z * (h - over) / h);
+    }
+  }
+  addEventListener('orientationchange', () => setTimeout(fitPhone, 300));
   const answeredView = (title, sub) => `<div class="locked"><div class="lk">✓</div><h2>${esc(title)}</h2><p class="muted">${esc(sub || 'Watch the TV')}</p></div>`;
   function body(v) {
     switch (v.scr) {
