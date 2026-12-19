@@ -1,7 +1,7 @@
 /* Jingle Jam Live — the ten new games */
 'use strict';
 GAMES.karaoke.tag = 'Someone sings. You judge.';
-GAME_ORDER.splice(0, GAME_ORDER.length, 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'missions', 'karaoke', 'awards');
+GAME_ORDER.splice(0, GAME_ORDER.length, 'hat', 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'missions', 'karaoke', 'awards');
 const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
 const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
 
@@ -594,6 +594,7 @@ GAMES.awards = {
       if (steps.length > 9) break;
     }
     steps.push({ scr: 'achamp' });
+    if (teamsOf(E.st).sorted) steps.push({ scr: 'ateam' });
     E.g.steps = steps; E.g.i = 0; this.advance(E);
   },
   advance(E) {
@@ -612,6 +613,7 @@ GAMES.awards = {
     }
     if (st.scr === 'award') { E.show({ ...st, label: 'And the award goes to…' }); st.w.forEach(p => { E.award(p, 150); E.res(p, { ok: true, msg: `You won ${st.a.t}! ${st.a.e}` }); }); E.sfx('drumroll'); E.later(() => { E.say(`${st.a.t}: ${st.w.map(E.name).join(' and ')}!`); E.sfx('cheer'); }, 1800); return; }
     if (st.scr === 'achamp') { const top = E.all().sort((a, b) => b.score - a.score); E.show({ ...st, top: top.slice(0, 3).map(p => p.pid), rest: top.slice(3).map(p => p.pid), label: 'Champion of the night' }); E.sfx('fanfare'); E.confetti(300); E.later(() => E.confetti(200, [.5, .7]), 1500); if (top[0]) E.later(() => E.say(`Your Jingle Jam champion of the night: ${E.name(top[0].pid)}!`), 1200); return; }
+    if (st.scr === 'ateam') { const tot = teamTotals(E.st), w = tot.indexOf(Math.max(...tot)), T = teamInfo(E.st, w); E.show({ ...st, label: 'Team of the night' }); E.sfx('drumroll'); E.later(() => { E.sfx('fanfare'); E.confetti(300); VOICE.hat(`The winning team of the night is... ${T.n}!`); }, 1500); return; }
     E.show({ ...st, label: 'Welcome' });
   },
   close() {},
@@ -619,6 +621,7 @@ GAMES.awards = {
   tv(E, s) {
     if (s.scr === 'aintro') return `<div class="center x-awards"><div class="bigemoji spin">🏆</div><h2>The Jingle Jam Awards</h2><p class="muted big">Tonight’s real data. No mercy.</p></div>`;
     if (s.scr === 'apred') return `<div class="x-pred"><h2>The Long Game: who called it?</h2>${LONGQ.map(q => `<div class="prow2"><span class="pq2">${esc(q.q)}</span><span class="pa">${(s.truth[q.k] || []).filter(Boolean).map(p => E.chip(p)).join(' ') || '—'}</span><span class="ph2">${Object.entries(s.hits).filter(([p, qs]) => qs.includes(q)).map(([p]) => E.av(p, 'sm')).join('') || '<span class="muted">nobody</span>'}</span></div>`).join('')}</div>`;
+    if (s.scr === 'ateam') { const tot = teamTotals(E.st), w = tot.indexOf(Math.max(...tot)), T = teamInfo(E.st, w); return `<div class="center x-hat"><p class="muted big">And the winning team of the night is…</p><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><p class="big">${fmt(tot[w])} points</p>${GAMES.hat.cols(E)}</div>`; }
     if (s.scr === 'award') return `<div class="center x-award"><div class="bigemoji">${s.a.e}</div><h2 class="atitle">${esc(s.a.t)}</h2><p class="muted big">${esc(s.a.d)}</p><div class="awin">${s.w.map(p => `<div class="cw">${E.av(p, 'xl')}<b>${esc(E.name(p))}</b></div>`).join('')}</div></div>`;
     if (s.scr === 'achamp') { const ord = [1, 0, 2].filter(i => s.top[i]); return `<div class="over"><h1>Champion of the night</h1><div class="podium">${ord.map(i => { const p = E.p(s.top[i]); return `<div class="pod p${i + 1}" style="--c:${p.col}"><div class="pav">${esc(p.av)}</div><div class="pname">${esc(p.name)}</div><div class="pscore">${fmt(p.score)}</div><div class="step"><span>${i + 1}</span></div></div>`; }).join('')}</div>${s.rest.length ? `<div class="rest">${s.rest.map((p, i) => `<span>${i + 4}. ${esc(E.name(p))} <b>${fmt(E.p(p).score)}</b></span>`).join('')}</div>` : ''}</div>`; }
     return '';
@@ -686,4 +689,96 @@ GAMES.tune = {
     return `<div class="center x-tune"><p class="tgenre">${esc(s.genre)}</p><div class="eq">${'<i></i>'.repeat(9)}</div><h2>Name that tune!</h2><p class="muted big">Pick the title on your phone. <b id="tcount">${n}</b> answered.</p></div>`;
   },
   tvLive(E, s) { const c = $('#tcount'); if (c) c.textContent = Object.keys(s.ans || {}).length; },
+};
+
+/* ================= Teams + the Sorting Hat ================= */
+const TEAM_DEF = [{ n: 'Griffinwhore', c: '#e63946', e: '🦁' }, { n: 'Slide-it-in', c: '#2ec4b6', e: '🐍' }, { n: 'Huffle-Puff-Puff-Pass', c: '#ffc94a', e: '🦡' }];
+const teamsOf = st => { st.teams = st.teams || { names: TEAM_DEF.map(t => t.n), sorted: false }; return st.teams; };
+const teamInfo = (st, i) => i === undefined || i === null || i < 0 ? null : { i, n: teamsOf(st).names[i] || TEAM_DEF[i].n, c: TEAM_DEF[i].c, e: TEAM_DEF[i].e };
+// Who-knows-who comes from the host's notes. The hat keeps people who know each other apart and the teams even.
+function hatAssign(st, pids) {
+  const notes = st.notes || {}, players = st.players;
+  const knows = (a, b) => (notes[a] && (notes[a].knows || []).includes(b)) || (notes[b] && (notes[b].knows || []).includes(a));
+  const members = [0, 1, 2].map(t => Object.keys(players).filter(p => players[p].team === t && !players[p].gone));
+  const total = members.reduce((n, m) => n + m.length, 0) + pids.length, cap = Math.ceil(total / 3);
+  const links = p => Object.keys(players).filter(q => q !== p && knows(p, q)).length;
+  const order = shuffle(pids.slice()).sort((a, b) => links(b) - links(a));
+  const out = {};
+  for (const p of order) {
+    let best = 0, bestScore = Infinity;
+    for (let t = 0; t < 3; t++) {
+      const size = members[t].length;
+      const sc = (size >= cap ? 1000 : 0) + size * 10 + members[t].filter(q => knows(p, q)).length * 40 + Math.random() * 6;
+      if (sc < bestScore) { bestScore = sc; best = t; }
+    }
+    members[best].push(p); out[p] = best;
+  }
+  return out;
+}
+const teamTotals = st => [0, 1, 2].map(t => Object.values(st.players).filter(p => p.team === t && !p.gone).reduce((n, p) => n + (p.score || 0), 0));
+const HAT_HMM = [
+  'Hmmm. Difficult. Very difficult.', 'Ahh. Now what do we have here?', 'Eh-eh! This one is interesting.', 'Let me see. Let me see inside this head.',
+  'Hmm. Plenty going on in here.', 'Oh ho! I know your type.', 'Sit still. The Hat is thinking.', 'Well, well, well.',
+];
+const HAT_SEE = [
+  'I see someone who says “I reach” before they even leave the house.', 'I see a heart of gold, and a plate piled high with cook-up.',
+  'This one can wine. I can feel it from up here.', 'Plenty mischief in this one. Plenty.', 'Brave? Maybe. Loud? Definitely.',
+  'A fine judge of rum. And of people.', 'This head is full of ole talk.', 'I see someone who would survive a GPL blackout with a phone torch and pure vibes.',
+  'Cunning. Charming. Slightly suspicious.', 'This one would take the last piece of garlic pork and look you dead in the eye.',
+  'I see big black cake energy.', 'Ambitious. Very ambitious. And a little bit hungry.', 'I sense a secret karaoke legend.',
+  'I see someone who bargains at Stabroek like a professional.', 'A quiet one? Hmm. The quiet ones are dangerous.',
+];
+const HAT_GO = ['I know exactly where you belong.', 'There is only one place for you.', 'Better be…', 'It must be…', 'No doubt about it…'];
+GAMES.hat = {
+  title: 'The Sorting Hat', tag: 'Into teams for the night.', color: '#b5838d',
+  icon: ICON('<path d="M14 50h36"/><path d="M20 50c2-10 6-26 14-38 2 6 4 10 10 12-4 8-4 18-2 26"/><path d="M26 34c4 2 10 2 14 0"/>'),
+  how: ['Everyone gets sorted into one of three teams for the whole night. Every point you score counts for your team.', 'The Hat keeps friends apart, so you’ll be teamed up with new people. Go talk to them!', 'Anyone who arrives later gets sorted on the spot.'],
+  options: [{ k: 'who', label: 'Sort', def: 'new', choices: [['new', 'Everyone not yet sorted'], ['all', 'Re-sort everyone']] }],
+  say: 'Silence, please. The Sorting Hat is awake.',
+  boardEvery: 999, min: 1,
+  start(E) {
+    const st = E.st, T = teamsOf(st);
+    if (E.opts.who === 'all') Object.values(st.players).forEach(p => delete p.team);
+    const todo = E.all().map(p => p.pid).filter(p => E.p(p).team === undefined);
+    E.g.plan = hatAssign(st, todo); E.g.queue = shuffle(todo); E.g.i = 0;
+    T.sorted = true;
+    E.show({ scr: 'hintro', label: 'The Sorting Hat', nextLabel: todo.length ? 'Begin the sorting' : 'Show the teams', music: '' });
+    E.later(() => VOICE.hat('Ahh. A fresh batch of heads. Let us see where you all belong.'), 800);
+  },
+  advance(E) {
+    const s0 = E.step;
+    if (s0 && s0.scr === 'hthink') return this.reveal(E, s0.pid);
+    if (s0 && s0.scr === 'hteams') return E.finish();
+    const pid = E.g.queue[E.g.i++];
+    if (!pid) { E.show({ scr: 'hteams', label: 'Your teams for tonight', nextLabel: 'Done' }); VOICE.hat('There. It is done. Now go and get to know your team.'); return; }
+    if (!E.p(pid)) return this.advance(E);
+    const fact = E.st.notes && E.st.notes[pid] && E.st.notes[pid].fact;
+    const lines = [pick(HAT_HMM), fact ? `I'm told… ${fact}` : pick(HAT_SEE), pick(HAT_GO)];
+    E.show({ scr: 'hthink', pid, lines, label: `Sorting ${E.name(pid)}`, nextLabel: 'Reveal' });
+    VOICE.hat(lines.join(' ... '));
+    E.later(() => { if (E.step && E.step.scr === 'hthink' && E.step.pid === pid) this.reveal(E, pid); }, 9500);
+  },
+  reveal(E, pid) {
+    const t = E.g.plan[pid]; E.p(pid).team = t;
+    const T = teamInfo(E.st, t);
+    E.show({ scr: 'hdone', pid, t, label: `${E.name(pid)} is sorted`, nextLabel: 'Next' });
+    VOICE.hat(T.n.toUpperCase() + '!'); E.sfx('cheer'); E.confetti(120);
+  },
+  phone(E, s, pid) {
+    if (s.scr === 'hthink' && s.pid === pid) return { scr: 'wait', title: 'The Hat is reading your mind…', sub: 'Look at the TV!' };
+    if (s.scr === 'hdone' && s.pid === pid) { const T = teamInfo(E.st, s.t); return { scr: 'wait', ok: true, title: `${T.e} ${T.n}!`, sub: 'Rep your team all night. Go find your teammates!' }; }
+    return { scr: 'wait', title: 'The Sorting Hat', sub: s.scr === 'hthink' ? `${E.name(s.pid)} is being sorted…` : 'Eyes on the TV.' };
+  },
+  close() {},
+  over(E) { return `<div class="center x-hat"><h2>The teams are set!</h2>${this.cols(E)}<p class="muted big">Every point you score tonight counts for your team.</p></div>`; },
+  tv(E, s) {
+    const hat = `<div class="hat ${s.scr === 'hthink' ? 'think' : ''}">🎩</div>`;
+    if (s.scr === 'hintro') return `<div class="center x-hat">${hat}<h2>The Sorting Hat</h2><p class="muted big">Three teams. All night. Every point you score counts for your team.</p>${this.cols(E)}</div>`;
+    if (s.scr === 'hthink') return `<div class="center x-hat">${hat}${E.av(s.pid, 'xl')}<h2>${esc(E.name(s.pid))}</h2><div class="hlines">${s.lines.map((l, i) => `<p style="--d:${i * 2.6}s">${esc(l)}</p>`).join('')}</div></div>`;
+    if (s.scr === 'hdone') { const T = teamInfo(E.st, s.t); return `<div class="center x-hat">${E.av(s.pid, 'xl')}<h2>${esc(E.name(s.pid))}</h2><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div></div>`; }
+    return `<div class="center x-hat"><h2>Your teams for tonight</h2>${this.cols(E)}</div>`;
+  },
+  cols(E) {
+    return `<div class="tcols">${[0, 1, 2].map(t => { const T = teamInfo(E.st, t); const m = E.all().filter(p => p.team === t); return `<div class="tcol" style="--tc:${T.c}"><h3>${T.e} ${esc(T.n)}</h3>${m.map(p => E.chip(p.pid)).join('') || '<p class="muted">Nobody yet</p>'}</div>`; }).join('')}</div>`;
+  },
 };

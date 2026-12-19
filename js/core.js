@@ -149,6 +149,19 @@ const VOICE = {
     };
     choose(); speechSynthesis.onvoiceschanged = choose;
   },
+  // The Sorting Hat: slow, low and old. Prefers a deep British male voice if the laptop has one.
+  hat(text) {
+    if (!this.on || !('speechSynthesis' in window) || !text) return;
+    try {
+      speechSynthesis.cancel();
+      const vs = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
+      const v = [/UK English Male/i, /Daniel/i, /George|Ryan|Thomas|Arthur/i, /Male/i].map(r => vs.find(x => r.test(x.name))).find(Boolean) || this.v;
+      const u = new SpeechSynthesisUtterance(text);
+      if (v) u.voice = v; u.rate = 0.78; u.pitch = 0.35;
+      u.onstart = () => AU.duck(true); u.onend = u.onerror = () => AU.duck(false);
+      speechSynthesis.speak(u);
+    } catch {}
+  },
   say(text) {
     if (!this.on || !('speechSynthesis' in window) || !text) return;
     try {

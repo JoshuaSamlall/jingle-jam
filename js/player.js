@@ -85,7 +85,7 @@ const Player = (() => {
   /* ---------- rendering ---------- */
   function topbar() {
     const v = view, m = v.me;
-    return `<div class="ptop" style="--c:${m.col}"><span class="ptav">${esc(m.av)}</span><span class="pnm">${esc(m.name)}</span>${m.mission ? '<button class="mbtn" id="mbtn" aria-label="My secret mission">🕵️</button>' : ''}<span class="pdot ${status === 'open' ? 'ok' : 'bad'}"></span><span class="psc"><b>${fmt(m.score)}</b> pts · #${m.rank}</span></div>${v.input && deadline ? `<div class="ptimer"><i id="ptbar"></i></div>` : ''}`;
+    return `<div class="ptop" style="--c:${m.col}"><span class="ptav">${esc(m.av)}</span><span class="pnm">${esc(m.name)}</span>${m.team ? `<span class="tbadge" style="--tc:${m.team.c}" title="${esc(m.team.n)}">${m.team.e}</span>` : ''}${m.mission ? '<button class="mbtn" id="mbtn" aria-label="My secret mission">🕵️</button>' : ''}<span class="pdot ${status === 'open' ? 'ok' : 'bad'}"></span><span class="psc"><b>${fmt(m.score)}</b> pts · #${m.rank}</span></div>${v.input && deadline ? `<div class="ptimer"><i id="ptbar"></i></div>` : ''}`;
   }
   // First time a mission arrives (right after joining), pop it up. After that, the 🕵️ button shows it.
   function showMission(first) {
@@ -121,7 +121,7 @@ const Player = (() => {
   const answeredView = (title, sub) => `<div class="locked"><div class="lk">✓</div><h2>${esc(title)}</h2><p class="muted">${esc(sub || 'Watch the TV')}</p></div>`;
   function body(v) {
     switch (v.scr) {
-      case 'lobby': return `<div class="pwait"><div class="bigav bob">${esc(v.me.av)}</div><h2>You’re in, ${esc(v.me.name)}!</h2><p class="muted">${v.pick ? `Up next: <b>${esc(v.pick)}</b>` : 'Waiting for the host to pick a game. Look at the TV.'}</p></div>`;
+      case 'lobby': return `<div class="pwait"><div class="bigav bob">${esc(v.me.av)}</div><h2>You’re in, ${esc(v.me.name)}!</h2>${v.me.team ? `<p class="tbig" style="--tc:${v.me.team.c}">${v.me.team.e} Team ${esc(v.me.team.n)}</p>` : '<p class="tpend">Team: pending. The Sorting Hat decides soon 🎩</p>'}<p class="muted">${v.pick ? `Up next: <b>${esc(v.pick)}</b>` : 'Waiting for the host to pick a game. Look at the TV.'}</p></div>`;
       case 'wait': return `<div class="pwait"><div class="bigav ${v.ok ? 'pulse' : 'bob'}">${esc(v.ok ? '🎉' : v.me.av)}</div><h2>${esc(v.title || 'Eyes on the TV')}</h2>${v.sub ? `<p class="muted">${esc(v.sub)}</p>` : ''}</div>`;
       case 'rank': return `<div class="pwait"><div class="rankbig">#${v.grank}</div><h2>${v.final ? `You finished #${v.grank} in ${esc(v.game)}` : `You’re #${v.grank} in ${esc(v.game)}`}</h2><p class="muted">${fmt(v.me.gscore)} points this game · ${fmt(v.me.score)} tonight</p></div>`;
       case 'result': return `<div class="presult ${v.ok === true ? 'good' : v.ok === false ? 'bad' : 'meh'}"><div class="rk">${v.ok === true ? '✓' : v.ok === false ? '✗' : '★'}</div><h2>${v.d ? `+${fmt(v.d)}` : v.ok === false ? 'No points' : ''}</h2><p>${esc(v.msg || '')}</p></div>`;

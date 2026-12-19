@@ -65,6 +65,47 @@ const Host = (() => {
     const m = (ST.night = ST.night || {}).missions = ST.night.missions || {};
     if (!m[pid]) m[pid] = { text: E.bank('missions', MISSIONS, 1)[0] || pick(MISSIONS), at: now() };
   }
+  /* ---------- arrivals + teams ---------- */
+  function arrive(pid) {
+    const p = P()[pid], T = teamsOf(ST);
+    if (T.sorted && p.team === undefined) {
+      const t = hatAssign(ST, [pid])[pid]; p.team = t; const TI = teamInfo(ST, t);
+      toast(`🎩 The Hat puts ${p.name} in ${TI.e} ${TI.n}!`, true);
+      if (ST.phase === 'hub') VOICE.hat(`${p.name}... ${TI.n}!`);
+    } else {
+      toast(`🎉 ${p.name} is here! Team pending`, true);
+      ST.inbox = ST.inbox || []; if (!ST.inbox.includes(pid)) ST.inbox.push(pid);
+    }
+    if (ST.phase === 'hub') lastKey = '';
+  }
+  function guestsDialog() {
+    const T = teamsOf(ST), N = ST.notes = ST.notes || {}, ps = E.all();
+    let o = $('#guestDlg'); if (o) o.remove();
+    o = document.createElement('div'); o.id = 'guestDlg';
+    const teamSel = p => `<select data-team="${esc(p.pid)}"><option value="">Pending</option>${[0, 1, 2].map(t => `<option value="${t}" ${p.team === t ? 'selected' : ''}>${esc(teamInfo(ST, t).n)}</option>`).join('')}</select>`;
+    o.innerHTML = `<form class="gcard2"><div class="ghead"><h2>👥 Guests & teams</h2><span class="muted">Notes stay on this laptop. Fill these in, then play <b>The Sorting Hat</b>.</span></div>
+      <div class="tnames">${[0, 1, 2].map(t => `<label style="--tc:${TEAM_DEF[t].c}">${TEAM_DEF[t].e} Team ${t + 1}<input data-tname="${t}" value="${esc(T.names[t])}"></label>`).join('')}</div>
+      <div class="glist">${ps.length ? ps.map(p => { const n = N[p.pid] || {}; return `<div class="grow2 ${(ST.inbox || []).includes(p.pid) ? 'new' : ''}"><div class="gwho">${E.av(p.pid, 'sm')}<b>${esc(p.name)}</b>${isActive(p.pid) ? '<span class="here">here</span>' : '<span class="gone2">away</span>'}${teamSel(p)}</div>
+        <input data-note="${esc(p.pid)}" placeholder="Private note (only you see this)" value="${esc(n.note || '')}">
+        <input data-fact="${esc(p.pid)}" placeholder="Fun fact the Hat may say out loud (optional)" value="${esc(n.fact || '')}">
+        <div class="knows"><span class="muted">Already knows:</span>${ps.filter(q => q.pid !== p.pid).map(q => `<button type="button" class="kchip ${(n.knows || []).includes(q.pid) ? 'on' : ''}" data-k="${esc(p.pid)}" data-q="${esc(q.pid)}">${esc(q.name)}</button>`).join('')}</div></div>`; }).join('') : '<p class="muted">Nobody has scanned in yet.</p>'}</div>
+      <div class="wrow"><button type="submit" class="big go">Save</button><button type="button" class="big ghost" id="gx">Close</button></div></form>`;
+    document.body.append(o);
+    o.querySelectorAll('.kchip').forEach(b => b.onclick = () => b.classList.toggle('on'));
+    $('#gx').onclick = () => o.remove();
+    o.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      o.querySelectorAll('[data-tname]').forEach(i => { const v = i.value.trim(); if (v) T.names[+i.dataset.tname] = v.slice(0, 28); });
+      for (const p of ps) {
+        const n = N[p.pid] = N[p.pid] || {};
+        n.note = (o.querySelector(`[data-note="${p.pid}"]`) || {}).value || '';
+        n.fact = ((o.querySelector(`[data-fact="${p.pid}"]`) || {}).value || '').slice(0, 120);
+        n.knows = [...o.querySelectorAll(`.kchip.on[data-k="${p.pid}"]`)].map(b => b.dataset.q);
+        const sel = o.querySelector(`[data-team="${p.pid}"]`); if (sel) { if (sel.value === '') delete P()[p.pid].team; else P()[p.pid].team = +sel.value; }
+      }
+      ST.inbox = []; o.remove(); lastKey = ''; changed();
+    };
+  }
   /* ---------- guest Wi-Fi (kept only on this laptop, never sent anywhere) ---------- */
   const wifi = () => { const w = store.get('jj-wifi'); return w && w.ssid ? w : null; };
   const wq = v => String(v).replace(/([\\;,:"])/g, '\\$1');
@@ -119,8 +160,7 @@ const Host = (() => {
         const used = Object.values(P()).map(x => x.col);
         p = P()[pid] = { name, av, col: COLORS.find(c => !used.includes(c)) || pick(COLORS), score: 0, gscore: 0, seen: now(), joined: now() };
         ST.order.push(pid); AU.sfx('pop');
-        giveMission(pid);
-        if (ST.phase !== 'hub') toast(`${p.name} joined`);
+        giveMission(pid); arrive(pid);
       } else { p.name = name; p.av = av; p.gone = false; giveMission(pid); }
       p.seen = now(); changed(); return;
     }
@@ -154,7 +194,7 @@ const Host = (() => {
     const p = P()[pid], G = GAMES[ST.gid];
     const ranked = ST.order.filter(x => P()[x] && !P()[x].gone).sort((a, b) => P()[b].score - P()[a].score);
     const mis = ST.night && ST.night.missions && ST.night.missions[pid];
-    const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length, mission: mis ? mis.text : '' }, game: G ? G.title : '' };
+    const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length, mission: mis ? mis.text : '', team: teamInfo(ST, p.team) }, game: G ? G.title : '' };
     if (ST.phase === 'hub' || ST.phase === 'setup') return { ...base, scr: 'lobby', pick: ST.phase === 'setup' ? G.title : '' };
     if (ST.phase === 'board' || ST.phase === 'gameover') {
       const gr = ST.order.filter(x => P()[x] && !P()[x].gone).sort((a, b) => P()[b].gscore - P()[a].gscore);
@@ -333,7 +373,7 @@ const Host = (() => {
     const ps = E.all().slice().sort((a, b) => b.score - a.score);
     if (!ps.length) return `<div class="empty">Waiting for players. Scan the code with your phone camera.</div>`;
     const scored = ps.some(p => p.score > 0);
-    return ps.map((p, i) => `<button class="prow ${isActive(p.pid) ? '' : 'off'} ${ST.kick === p.pid ? 'kick' : ''}" data-kick="${esc(p.pid)}" style="--c:${p.col}">${scored ? `<span class="rk">${i + 1}</span>` : ''}<span class="av">${esc(p.av)}</span><span class="pn">${ST.kick === p.pid ? 'Remove?' : esc(p.name)}</span>${scored ? `<b>${fmt(p.score)}</b>` : ''}</button>`).join('');
+    return ps.map((p, i) => `<button class="prow ${isActive(p.pid) ? '' : 'off'} ${ST.kick === p.pid ? 'kick' : ''}" data-kick="${esc(p.pid)}" style="--c:${p.col}">${scored ? `<span class="rk">${i + 1}</span>` : ''}<span class="av" ${p.team !== undefined ? `style="box-shadow:0 0 0 3px ${TEAM_DEF[p.team].c}"` : ''}>${esc(p.av)}</span><span class="pn">${ST.kick === p.pid ? 'Remove?' : esc(p.name)}${p.team === undefined ? ' <i class="pend">⏳</i>' : ''}</span>${scored ? `<b>${fmt(p.score)}</b>` : ''}</button>`).join('');
   }
   function nightHTML() {
     const ps = E.all().filter(p => p.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -350,7 +390,9 @@ const Host = (() => {
           <div class="jstep"><span class="stepn">2 · Join the game</span><div class="qrbig">${qrSvg(url)}</div><b class="code">${esc(ST.code)}</b></div></div>
           <p class="jnote">No Wi-Fi? Mobile data works too, just scan 2. Or go to <b>${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b></p>`
         : `<div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>`}
-        <button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & print sign' : 'Add guest Wi-Fi QR & print sign'}</button>
+        ${(ST.inbox || []).length ? `<button class="arrivals" data-act="guests">📝 New: ${ST.inbox.map(p => esc(E.name(p))).join(', ')}. Tap to add info</button>` : ''}
+        ${teamsOf(ST).sorted ? `<div class="tstand">${[0, 1, 2].map(t => ({ t, v: teamTotals(ST)[t] })).sort((a, b) => b.v - a.v).map(x => { const T = teamInfo(ST, x.t); return `<div class="trow" style="--tc:${T.c}"><span>${T.e} ${esc(T.n)}</span><b>${fmt(x.v)}</b></div>`; }).join('')}</div>` : ''}
+        <div class="hbtns"><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button></div>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
         <div class="lobbyPlayers" id="lobbyPlayers"></div>
       </aside></div>`;
@@ -377,7 +419,8 @@ const Host = (() => {
       const was = prevOrder.indexOf(p.pid), gain = p.gscore - (from[p.pid] || 0);
       return `<div class="brow" data-to="${i}" style="--from:${Math.min(was, 11)};--to:${i};--c:${p.col}"><span class="rk">${i + 1}</span>${E.av(p.pid)}<span class="nm">${esc(p.name)}</span><span class="bar"><i style="--w:${(p.gscore / max * 100).toFixed(1)}%"></i></span>${gain > 0 ? `<span class="gain">+${fmt(gain)}</span>` : '<span class="gain"></span>'}<b class="sc" data-from="${from[p.pid] || 0}" data-to-score="${p.gscore}">${fmt(from[p.pid] || 0)}</b></div>`;
     }).join('');
-    return `<div class="board"><h1>Scoreboard</h1><div class="brows" style="--n:${Math.min(ps.length, 12)}">${rows}</div></div>`;
+    const tt = teamsOf(ST).sorted ? `<div class="tstrip">${[0, 1, 2].map(t => { const T = teamInfo(ST, t); return `<span style="--tc:${T.c}">${T.e} ${esc(T.n)} <b>${fmt(teamTotals(ST)[t])}</b></span>`; }).join('')}</div>` : '';
+    return `<div class="board"><h1>Scoreboard</h1>${tt}<div class="brows" style="--n:${Math.min(ps.length, 12)}">${rows}</div></div>`;
   }
   function overHTML() {
     const G = GAMES[ST.gid];
@@ -449,6 +492,7 @@ const Host = (() => {
     switch (t.dataset.act) {
       case 'next': return next();
       case 'wifi': return wifiDialog();
+      case 'guests': return guestsDialog();
       case 'pause': return togglePause();
       case 'time': return addTime(15);
       case 'end': return endGame();
@@ -459,7 +503,7 @@ const Host = (() => {
     }
   }
   function onKey(e) {
-    if (e.target.closest('input,textarea,select,#wifiDlg')) return;
+    if (e.target.closest('input,textarea,select,#wifiDlg,#guestDlg')) return;
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight') { e.preventDefault(); next(); }
     else if (ST.phase === 'game' && ST.step && GAMES[ST.gid] && GAMES[ST.gid].key && !e.ctrlKey && !e.metaKey && GAMES[ST.gid].key(E, ST.step, e.key)) return;
     else if (e.key === 'p') togglePause();
@@ -496,7 +540,9 @@ const Host = (() => {
         <li>Guests point their phone camera at the QR code on the TV, or open the same site and type the 4-letter code. No app, no sign-up.</li>
         <li>Click a game, pick its options, and press <b>Space</b> to start. Space (or the yellow button) moves to the next screen. <b>P</b> pauses, <b>M</b> turns music on or off.</li>
         <li>Press <b>End game</b> whenever you want to switch games. Scores carry across the whole night.</li>
-        <li>Every guest gets a <b>secret mission</b> on their phone the moment they join. It runs quietly all party.</li>
+        <li>Every guest gets a <b>secret mission</b> on their phone the moment they join. It runs quietly all party. Their name pops up on the TV with <b>Team pending</b>.</li>
+        <li>As people arrive, click <b>👥 Guests & teams</b>: add a private note, a fun fact the Hat can say, and tick who already knows who. Team names can be changed there too.</li>
+        <li>When everyone’s in, play <b>The Sorting Hat</b>. It splits up people who know each other and keeps the 3 teams even. Anyone who arrives later is sorted on the spot. Every point counts for your team all night.</li>
         <li><b>Best order:</b> start with <b>The Long Game</b>, mix the rest, play <b>Secret Missions</b> near the end for the Showdown, and finish with the <b>Awards Ceremony</b>.</li>
         <li>Sleigh Race and Poker Face use the phone’s motion sensor. On iPhone, guests tap the button and allow motion access when asked.</li>
         <li>If the page closes or refreshes, open the site again and press <b>Resume room</b>. Everyone keeps their spot and score (for 12 hours).</li>
