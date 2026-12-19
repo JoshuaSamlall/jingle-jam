@@ -569,7 +569,7 @@ const AWARDS = [
   { k: 'wrongcode', t: 'Chaos Agent', d: 'Entered the most wrong codes', e: '🧨' },
   { k: 'photovotes', t: 'Camera Ready', d: 'Most photo votes of the night', e: '📸' },
   { k: 'racewin', t: 'Speed Demon', d: 'Won the most sleigh races', e: '🛷' },
-  { k: 'pokerwin', t: 'Stone Cold', d: 'Best poker face', e: '🗿' },
+  { k: 'pokerwin', t: 'Cool Like Christmas Breeze', d: 'Best poker face of the night', e: '🌬️' },
   { k: 'wobble', t: 'Absolute Jelly', d: 'Shook the most during Poker Face', e: '🍮' },
 ];
 GAMES.awards = {

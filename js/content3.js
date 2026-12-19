@@ -70,6 +70,15 @@ const MIND = [
   { q: 'What’s the collective noun for a group of flamingos?', a: ['A flamboyance', 'A blush', 'A parade', 'A pinkle'], f: 'Peak nature naming.' },
   { q: 'Oxford University was already over 300 years old when the printing press was invented.', a: TF, f: 'Gutenberg’s press dates to around 1440. Oxford was teaching by 1096.' },
   { q: 'Which is closer to the Sun at its closest point?', a: ['Pluto', 'Neptune'], f: 'From 1979 to 1999 Pluto was actually closer to the Sun than Neptune.' },
+  // Guyanese touches
+  { q: 'Guyana is the only country in South America where English is the official language.', a: TF, f: 'A legacy of British rule. Guyana became independent in 1966.' },
+  { q: 'Kaieteur Falls in Guyana drops about how many times further than Niagara Falls?', a: ['About 4 times', 'About the same', 'About twice', 'About 10 times'], f: 'Kaieteur’s single drop is about 226 metres. Niagara’s Horseshoe Falls is about 51.' },
+  { q: 'Demerara sugar is named after a real place in Guyana.', a: TF, f: 'The Demerara region, where the sugar was first grown and shipped from.' },
+  { q: 'Christmas: Cassareep, the dark sauce that makes Guyanese pepperpot, is made from what?', a: ['Cassava', 'Burnt sugar', 'Coffee', 'Tamarind'], f: 'Indigenous Guyanese have boiled cassava juice into cassareep for centuries. It even helps preserve the pot.' },
+  { q: 'Christmas: The fruit for a proper Guyanese black cake is often soaked in rum for how long?', a: ['Months', 'Overnight', 'One hour', 'A week, tops'], f: 'Many families start soaking the fruit months ahead. Some keep a jar going all year.' },
+  { q: 'Guyana’s national bird, the hoatzin, has chicks with claws on their wings.', a: TF, f: 'The claws help the chicks climb back up into trees. They lose them as they grow.' },
+  { q: 'Guyana’s national flower, the giant water lily, has leaves strong enough to hold up…', a: ['A small child', 'A frog, at most', 'A cat', 'Nothing, they sink'], f: 'The pads can grow wider than 2 metres, with ribs underneath like a ship’s hull.' },
+  { q: 'Christmas: In Guyana, Christmas masquerade bands dance through the streets with fife and drum. What is a “Long Lady”?', a: ['A stilt walker', 'The tallest drummer', 'A Christmas tree', 'A very long cake'], f: 'Masquerade characters include the Long Lady on stilts, Mother Sally and the Mad Cow.' },
 ];
 // The Room Knows: questions everyone answers about themselves first
 const SURVEY = [
@@ -97,6 +106,8 @@ const SURVEY = [
   { id: 'ghost', t: 'yn', q: 'Have you ever ghosted someone?', has: 'ghosted someone' },
   { id: 'ticket', t: 'yn', q: 'Have you ever had a speeding ticket?', has: 'had a speeding ticket' },
   { id: 'lost', t: 'yn', q: 'Have you ever been properly lost in another country?', has: 'been properly lost in another country' },
+  { id: 'blackcake', t: 'num', q: 'Honestly: how many slices of black cake could you eat in one sitting?', most: 'could eat the most black cake', least: 'would eat the least black cake', avg: 'slices of black cake, on average', unit: 'slices', max: 30 },
+  { id: 'pepperpot', t: 'yn', q: 'Have you ever had pepperpot for breakfast on Christmas morning?', has: 'had pepperpot on Christmas morning' },
 ];
 // Hot Seat: {n} is replaced with the player's name
 const HOT = [
@@ -130,6 +141,9 @@ const HOT = [
   { q: '{n} is cooking dinner for a date. What happens?', a: ['Something impressive', 'Pasta, always pasta', 'Orders takeaway, plates it', 'Smoke alarm'] },
   { q: '{n}’s ideal pet?', a: ['Dog', 'Cat', 'Something weird', 'No pets, thanks'] },
   { q: 'What does {n} do first in the morning?', a: ['Check phone', 'Coffee', 'Shower', 'Snooze again'] },
+  { q: 'What is {n} going back for seconds of?', a: ['Pepperpot', 'Garlic pork', 'Black cake', 'Pine tarts'] },
+  { q: 'What is {n} drinking this Christmas?', a: ['Sorrel', 'Ginger beer', 'Rum, obviously', 'Just water, thanks'] },
+  { q: 'Before Christmas, {n} is the one who…', a: ['Changes the curtains', 'Cleans the whole house', 'Hides from the cleaning', 'Only shows up to eat'] },
 ];
 const MISSIONS = [
   'Get someone to say the word “reindeer”.', 'Get three different people to high-five you.', 'Convince someone you once met a celebrity.',
@@ -142,6 +156,7 @@ const MISSIONS = [
   'Get someone to tell you about their worst date.', 'Get two people to argue about pineapple on pizza.', 'Get someone to pass you the salt or a napkin.',
   'Get someone to wink at you.', 'Make someone say “that’s so random”.', 'Get someone to stand up and stretch with you.', 'Get someone to tell you a joke.',
   'Sneak the word “bamboozled” into a conversation.',
+  'Get someone to say “eh-eh!”', 'Get someone to tell you how their family makes black cake.', 'Start a debate: pepperpot or garlic pork?',
 ];
 const POKER = [
   'What do you call an elf who sings? A wrapper.', 'Why was the snowman looking through the carrots? He was picking his nose.',
@@ -152,11 +167,13 @@ const POKER = [
   'What do snowmen eat for breakfast? Frosted Flakes.', 'What’s an elf’s favourite kind of photo? An elfie.',
   'Why does Santa have three gardens? So he can hoe, hoe, hoe.', 'What do you get if you cross a snowman with a vampire? Frostbite.',
   'Why did Rudolph get a bad report card? He went down in history.', 'What’s Santa’s dog called? Santa Paws.',
+  'Why did the black cake go to the doctor? It was feeling a little rum-down.', 'What did the pepperpot say on Boxing Day? I’ve been simmering since Christmas Eve.',
 ];
 const POKER_ROOM = [
   'Everyone, look straight at {n}. No smiling.', '{n}, give us your best Santa laugh. Everyone else, hold it together.',
   'Imagine {n} in a full elf costume, with bells on.', '{n}, say the word “moist”. Slowly.', 'Everyone, stare at {n} in total silence.',
   '{n}, wink at the person across from you.', 'Picture {n} stuck in a chimney. For three hours.', '{n}, do your best reindeer impression. Go.',
+  '{n}, say “eh-eh!” like you just saw the price of black cake.', 'Imagine {n} on stilts in a masquerade band.',
 ];
 const LONGQ = [
   { k: 'win', q: 'Who will win the whole night?', pts: 1000 },

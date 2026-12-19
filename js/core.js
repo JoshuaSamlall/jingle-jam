@@ -168,49 +168,89 @@ const VOICE = {
    Phones send over whichever is up; the TV answers on the path the phone last used.
    ?local=1 swaps both for BroadcastChannel (same-browser testing).
    Test overrides: ?ps=host:port (own PeerJS server), ?mq=ws://host:port (own broker). */
+const strHash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 ^ str.charCodeAt(i)) >>> 0; return h.toString(36); };
 const PREFIX = 'jinglejamlive-v2-';
 const TOPIC = 'jinglejamlive/v2/';
-const MQ_URLS = PARAMS.get('mq') ? [PARAMS.get('mq')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+// Several free public brokers at once: host and phones connect to ALL of them, so they always share at least one.
+// shiftr.io's public instance listens on port 443, which works on networks that block unusual ports.
+const MQ_URLS = PARAMS.get('mq') ? PARAMS.get('mq').split(',') : [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://public.cloud.shiftr.io',
+  'wss://test.mosquitto.org:8081/mqtt',
+];
+// Free STUN/TURN so direct links work behind more routers. The relay still covers networks where they fail (mobile data).
+const ICE = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
+];
 function peerOpts() {
-  const ps = PARAMS.get('ps'); if (!ps) return { debug: 0 };
+  const ps = PARAMS.get('ps'); if (!ps) return { debug: 0, config: { iceServers: ICE } };
   const [host, port] = ps.split(':'); return { debug: 0, host, port: +port || 9000, path: '/', secure: false };
 }
-// Relay: one MQTT client that rotates through brokers until one connects.
+// Messages travel on every path at once, so each carries {k: sender session, s: sequence}; receivers drop repeats.
+function deduper() {
+  const seen = new Map();
+  return (k, s) => {
+    if (s == null) return true;
+    let q = seen.get(k); if (!q) { q = { set: new Set(), list: [] }; seen.set(k, q); }
+    if (q.set.has(s)) return false;
+    q.set.add(s); q.list.push(s); if (q.list.length > 400) q.set.delete(q.list.shift());
+    return true;
+  };
+}
+// Relay: one MQTT client per broker, each reconnecting on its own forever.
 function relay(sub, onData, onState) {
-  let cli = null, i = 0, up = false, dead = false;
-  const start = () => {
-    if (dead) return;
-    if (typeof mqtt === 'undefined') { onState(false, 'missing'); return; }
-    const url = MQ_URLS[i % MQ_URLS.length];
+  const clients = MQ_URLS.map(url => ({ url, c: null, up: false, tries: 0, timer: 0 }));
+  const count = () => clients.filter(x => x.up).length;
+  let last = -1; const report = () => { const n = count(); if (n !== last) { last = n; onState(n); } };
+  const start = x => {
+    clearTimeout(x.timer);
+    if (typeof mqtt === 'undefined') { report(); return; }
+    if (x.c) { const o = x.c; x.c = null; try { o.end(true); } catch {} }
     let c;
-    try { c = mqtt.connect(url, { clientId: 'jj' + rid(12), clean: true, keepalive: 20, reconnectPeriod: 0, connectTimeout: 7000, protocolVersion: 4 }); }
-    catch { i++; setTimeout(start, 1500); return; }
-    cli = c;
-    c.on('connect', () => { c.subscribe(sub, { qos: 0 }, err => { if (!err && cli === c) { up = true; onState(true, url); } }); });
+    try {
+      const opts = { clientId: 'jj' + rid(12), clean: true, keepalive: 15, reconnectPeriod: 0, connectTimeout: 8000, protocolVersion: 4 };
+      if (x.url.includes('shiftr.io')) { opts.username = 'public'; opts.password = 'public'; }
+      c = mqtt.connect(x.url, opts);
+    } catch { x.timer = setTimeout(() => start(x), 3000); return; }
+    x.c = c;
+    c.on('connect', () => c.subscribe(sub, { qos: 0 }, err => { if (!err && x.c === c) { x.up = true; x.tries = 0; report(); } }));
     c.on('message', (t, buf) => { try { onData(JSON.parse(buf.toString())); } catch {} });
-    const fail = () => { if (cli !== c) return; cli = null; if (up) { up = false; onState(false, 'lost'); } try { c.end(true); } catch {} i++; setTimeout(start, 1500); };
+    const fail = () => {
+      if (x.c !== c) return; x.c = null; x.up = false; report();
+      try { c.end(true); } catch {}
+      x.timer = setTimeout(() => start(x), Math.min(15000, 1500 * ++x.tries));
+    };
     c.on('close', fail); c.on('error', fail); c.on('offline', fail);
   };
-  start();
+  clients.forEach(start);
   return {
-    pub(topic, obj) { if (!cli || !up) return false; try { cli.publish(topic, JSON.stringify(obj), { qos: 0 }); return true; } catch { return false; } },
-    isUp: () => up,
+    pub(topic, obj) {
+      const msg = JSON.stringify(obj); let n = 0;
+      for (const x of clients) if (x.up && x.c) { try { x.c.publish(topic, msg, { qos: 0 }); n++; } catch {} }
+      return n > 0;
+    },
+    count,
+    // Phone came back from the lock screen: restart any broker that dropped instead of waiting for its backoff.
+    wake() { for (const x of clients) if (!x.up || !x.c || !x.c.connected) { x.tries = 0; start(x); } },
   };
 }
 function hostNet(code, { onMsg, onStatus }) {
   if (LOCAL) {
     const ch = new BroadcastChannel('jj-' + code);
     ch.onmessage = e => { const m = e.data; if (m.to === 'host') onMsg(m.from, m.data); };
-    setTimeout(() => onStatus('ready', { peer: true, relay: true }), 30);
+    setTimeout(() => onStatus('ready', { peer: true, relay: 1 }), 30);
     return { send(cid, d) { ch.postMessage({ to: cid, data: d }); } };
   }
-  const conns = new Map(), via = {};
-  let peer, retry = 0, peerUp = false, relayUp = false, lastS = '';
+  const conns = new Map(), fresh = deduper(), hk = rid(8), seq = {};
+  let peer, retry = 0, peerUp = false, relayN = 0, lastS = '';
   const report = () => {
-    const s = peerUp || relayUp ? 'ready' : (navigator.onLine === false ? 'offline' : 'reconnecting');
-    const k = s + peerUp + relayUp; if (k === lastS) return; lastS = k; onStatus(s, { peer: peerUp, relay: relayUp });
+    const s = peerUp || relayN ? 'ready' : (navigator.onLine === false ? 'offline' : 'reconnecting');
+    const k = s + peerUp + relayN; if (k === lastS) return; lastS = k; onStatus(s, { peer: peerUp, relay: relayN });
   };
-  const R = relay(TOPIC + code + '/h', m => { if (m && m.from && m.d) { via[m.from] = 'r'; onMsg(m.from, m.d); } }, up => { relayUp = up; report(); });
+  const got = (cid, m) => { if (!m || typeof m !== 'object') return; if (m.k && !fresh(m.k, m.s)) return; onMsg(cid, m.k ? m.d : m); };
+  const R = relay(TOPIC + code + '/h', m => { if (m && m.from) got(m.from, m.k ? m : m.d); }, n => { relayN = n; report(); });
   const start = () => {
     if (typeof Peer === 'undefined') { report(); return; }
     try { peer = new Peer(PREFIX + code, peerOpts()); } catch { setTimeout(start, 5000); return; }
@@ -218,8 +258,8 @@ function hostNet(code, { onMsg, onStatus }) {
     peer.on('connection', c => {
       const cid = (c.metadata && c.metadata.cid) || c.peer;
       c.on('open', () => conns.set(cid, c));
-      c.on('data', d => { conns.set(cid, c); via[cid] = 'p'; onMsg(cid, d); });
-      c.on('close', () => { if (conns.get(cid) === c) { conns.delete(cid); if (via[cid] === 'p') delete via[cid]; } });
+      c.on('data', d => { conns.set(cid, c); got(cid, d); });
+      c.on('close', () => { if (conns.get(cid) === c) conns.delete(cid); });
       c.on('error', () => {});
     });
     peer.on('disconnected', () => { peerUp = false; report(); setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch {} }, 2000); });
@@ -232,28 +272,37 @@ function hostNet(code, { onMsg, onStatus }) {
     });
   };
   start();
-  setTimeout(report, 9000); // say something even if neither path has answered yet
+  setTimeout(report, 9000); // say something even if nothing has answered yet
+  addEventListener('online', () => R.wake());
   return {
+    // Send on the direct link AND every relay; the phone keeps the first copy.
     send(cid, d) {
+      const env = { k: hk, s: seq[cid] = (seq[cid] || 0) + 1, d };
       const c = conns.get(cid);
-      if (c && c.open && via[cid] !== 'r') { try { c.send(d); return; } catch {} }
-      if (R.pub(TOPIC + code + '/p/' + cid, d)) return;
-      if (c && c.open) try { c.send(d); } catch {}
+      if (c && c.open) try { c.send(env); } catch {}
+      R.pub(TOPIC + code + '/p/' + cid, env);
     },
   };
 }
 function playerNet(code, { onMsg, onStatus }) {
   let lastHeard = 0;
-  const heard = d => { const first = !lastHeard || Date.now() - lastHeard > 15000; lastHeard = Date.now(); if (first) onStatus('open'); onMsg(d); };
+  const heard = d => { const first = !lastHeard || Date.now() - lastHeard > 15000; lastHeard = Date.now(); if (first) onStatus('open', info()); onMsg(d); };
+  let info = () => ({});
   if (LOCAL) {
     const cid = rid(8), ch = new BroadcastChannel('jj-' + code);
     ch.onmessage = e => { if (e.data.to === cid) heard(e.data.data); };
     setTimeout(() => onStatus('ready'), 30);
     return { send(d) { ch.postMessage({ to: 'host', from: cid, data: d }); return true; }, isOpen: () => true, hostSeen: () => !!lastHeard };
   }
-  const cid = rid(10);
-  let peer, conn, timer, relayUp = false;
-  const R = relay(TOPIC + code + '/p/' + cid, d => heard(d), up => { relayUp = up; if (up) onStatus(lastHeard ? 'open' : 'ready'); else if (!(conn && conn.open)) onStatus('lost'); });
+  const cid = rid(10), fresh = deduper();
+  let peer, conn, timer, relayN = 0, seq = 0, peerHeard = 0;
+  info = () => ({ peer: !!(conn && conn.open && Date.now() - peerHeard < 12000), relay: relayN });
+  const got = (m, viaPeer) => {
+    if (!m || typeof m !== 'object') return;
+    if (m.k) { if (viaPeer) peerHeard = Date.now(); if (!fresh(m.k, m.s)) return; heard(m.d); } else heard(m);
+  };
+  const status = () => onStatus(lastHeard ? 'open' : (relayN || (conn && conn.open) ? 'ready' : 'lost'), info());
+  const R = relay(TOPIC + code + '/p/' + cid, m => got(m, false), n => { const was = relayN; relayN = n; if (n && !was) onStatus(lastHeard ? 'open' : 'ready', info()); else if (!n && !(conn && conn.open)) onStatus('lost', info()); else onStatus(lastHeard ? 'open' : 'ready', info()); });
   const retry = (ms = 2000) => { clearTimeout(timer); timer = setTimeout(connect, ms); };
   function connect() {
     if (!peer || peer.destroyed) { boot(); return; }
@@ -261,14 +310,15 @@ function playerNet(code, { onMsg, onStatus }) {
     if (!peer.open) { retry(1500); return; }
     try { if (conn) conn.close(); } catch {}
     const c = conn = peer.connect(PREFIX + code, { reliable: true, metadata: { cid } });
-    c.on('open', () => { if (conn === c) onStatus(lastHeard ? 'open' : 'ready'); });
-    c.on('data', d => { if (conn === c) heard(d); });
-    c.on('close', () => { if (conn === c) retry(); });
+    c.on('open', () => { if (conn === c) { peerHeard = Date.now(); status(); } });
+    c.on('data', d => { if (conn === c) got(d, true); });
+    c.on('close', () => { if (conn === c) { conn = null; retry(); } });
     c.on('error', () => {});
-    setTimeout(() => { if (conn === c && !c.open) retry(0); }, 9000);
+    setTimeout(() => { if (conn === c && !c.open) retry(0); }, 10000);
   }
   function boot() {
     if (typeof Peer === 'undefined') return;
+    try { if (peer) peer.destroy(); } catch {}
     try { peer = new Peer(peerOpts()); } catch { return; }
     peer.on('open', () => connect());
     peer.on('disconnected', () => setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch {} }, 1500));
@@ -279,14 +329,23 @@ function playerNet(code, { onMsg, onStatus }) {
   }
   boot();
   setInterval(() => {
-    if (lastHeard && Date.now() - lastHeard > 14000) { lastHeard = 0; onStatus(relayUp || (conn && conn.open) ? 'nohost' : 'lost'); if (!(conn && conn.open)) connect(); }
+    // A direct link can look open after the phone sleeps but carry nothing: drop it and dial again.
+    if (conn && conn.open && Date.now() - peerHeard > 16000) { try { conn.close(); } catch {} conn = null; connect(); }
+    if (lastHeard && Date.now() - lastHeard > 14000) { lastHeard = 0; onStatus(relayN || (conn && conn.open) ? 'nohost' : 'lost', info()); R.wake(); }
   }, 3000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && (!conn || !conn.open)) connect(); });
-  const send = d => {
-    if (conn && conn.open) { try { conn.send(d); return true; } catch {} }
-    return R.pub(TOPIC + code + '/h', { from: cid, d });
+  const revive = () => { if (document.hidden) return; R.wake(); if (!conn || !conn.open) connect(); };
+  document.addEventListener('visibilitychange', revive);
+  addEventListener('pageshow', revive); addEventListener('online', revive); addEventListener('focus', revive);
+  const send = (d, lite) => {
+    const env = { k: cid, s: ++seq, d };
+    const direct = conn && conn.open && Date.now() - peerHeard < 8000;
+    let ok = false;
+    if (conn && conn.open) { try { conn.send(env); ok = true; } catch {} }
+    // Rapid-fire motion packets skip the relay while the direct link is healthy.
+    if (!(lite && direct)) ok = R.pub(TOPIC + code + '/h', { from: cid, k: cid, s: env.s, d }) || ok;
+    return ok;
   };
-  return { send, isOpen: () => !!(conn && conn.open) || relayUp, hostSeen: () => !!lastHeard && Date.now() - lastHeard < 15000 };
+  return { send, info, wake: revive, isOpen: () => !!(conn && conn.open) || relayN > 0, hostSeen: () => !!lastHeard && Date.now() - lastHeard < 15000 };
 }
 
 /* ---------------- Effects: snow + confetti ---------------- */

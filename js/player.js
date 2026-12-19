@@ -4,7 +4,8 @@ const PKEY = 'jj-player' + (PARAMS.get('slot') || '');
 const Player = (() => {
   let net, room, me = store.get(PKEY) || {}, view = null, key = '', deadline = 0, total = 0, paused = false, status = 'connecting', joined = false, wake = null;
   const app = () => $('#app');
-  const send = d => net && net.send(d);
+  const send = (d, lite) => net && net.send(d, lite);
+  let viewHash = '';
   let actT = 0;
   const act = d => {
     if (!view || !view.sid) return;
@@ -18,9 +19,11 @@ const Player = (() => {
     let n = $('#netnote'); if (!n) { n = document.createElement('div'); n.id = 'netnote'; document.body.append(n); }
     n.textContent = msg; n.className = 'show'; clearTimeout(n._t); n._t = setTimeout(() => n.className = '', 5000);
   }
-  const live = d => { if (!view || !view.sid) return; send({ t: 'live', sid: view.sid, d }); };
+  const live = d => { if (!view || !view.sid) return; send({ t: 'live', sid: view.sid, d }, true); };
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
-  async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch {} }
+  async function keepAwake() { try { if ('wakeLock' in navigator && !wake && !document.hidden) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch {} }
+  // Screen lock drops the wake lock and the connections: on return, grab it again and say hello straight away.
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !joined) return; keepAwake(); if (net && net.wake) net.wake(); setTimeout(hello, 300); });
 
   /* ---------- join ---------- */
   function joinScreen(err) {
@@ -52,11 +55,12 @@ const Player = (() => {
     setTimeout(() => { const b = $('#chg'); if (b && !view) b.style.display = ''; }, 9000);
     net = playerNet(room, { onMsg, onStatus });
   }
-  function onStatus(s) {
+  function onStatus(s, inf) {
     status = s;
     if (s === 'ready') hello();
     const msg = { ready: `Online. Looking for room ${room} on the TV…`, open: 'Connected to the TV', nohost: `Can’t reach room ${room}. Is the TV screen still open? Retrying…`, lost: 'Connection dropped. Reconnecting…', offline: 'No internet. Check your Wi-Fi or data.' }[s] || '';
-    const el = $('#cstat'); if (el) el.textContent = msg;
+    const how = inf && (inf.peer || inf.relay) ? ` (${[inf.peer ? 'direct' : '', inf.relay ? inf.relay + ' relay' + (inf.relay > 1 ? 's' : '') : ''].filter(Boolean).join(' + ')})` : '';
+    const el = $('#cstat'); if (el) el.textContent = msg + (s === 'ready' || s === 'open' ? how : '');
     const dot = $('.pdot'); if (dot) dot.className = 'pdot ' + (s === 'open' ? 'ok' : 'bad');
     if (view && (s === 'nohost' || s === 'lost')) netNote(msg);
     if (s === 'open') { const n = $('#netnote'); if (n) n.className = ''; }
@@ -68,9 +72,11 @@ const Player = (() => {
   function onMsg(m) {
     if (!m) return;
     if (m.t === 'who') return hello();
+    if (m.t === 'pong') { if (m.h && m.h !== viewHash) send({ t: 'sync' }); return; }
     if (m.t === 'kicked') { view = null; joined = false; store.set(PKEY, { ...me, room: null }); app().innerHTML = `<div class="pwait"><h2>You’ve been removed from the game</h2><p><a href="?room=${esc(room)}${KEEPQ}">Rejoin</a></p></div>`; return; }
     if (m.t === 'err') return feedback(m.msg);
     if (m.t === 'view') {
+      viewHash = strHash(JSON.stringify(m.v));
       view = m.v; paused = m.paused; total = m.tot || 0; deadline = m.rem ? Date.now() + m.rem : 0;
       render();
     }

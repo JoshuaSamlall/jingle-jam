@@ -80,7 +80,8 @@ const Host = (() => {
     }
     if (!pid || !P()[pid]) { net.send(cid, { t: 'who' }); return; }
     P()[pid].seen = now();
-    if (m.t === 'ping') { net.send(cid, { t: 'pong' }); return; }
+    if (m.t === 'ping') { net.send(cid, { t: 'pong', h: sent[pid] ? strHash(sent[pid]) : '' }); return; }
+    if (m.t === 'sync') { delete sent[pid]; broadcast(); return; }
     if (m.t === 'bye') return;
     if (m.t === 'leave') { P()[pid].gone = true; changed(); return; }
     const step = ST.step, G = GAMES[ST.gid];
