@@ -320,3 +320,19 @@ const TABOO = [
   { w: 'Advent calendar', b: ['Doors', 'Chocolate', 'December', 'Count'] },
   { w: 'Christmas breeze', b: ['Wind', 'Cool', 'December', 'Weather'] },
 ];
+
+// Emoji Decoder: Guyanese food, places and life; Caribbean songs.
+EMOJI_NAMES.guyana = 'Guyanese thing'; EMOJI_NAMES.soca = 'Caribbean song';
+EMOJI.guyana = [['🌶️🍲🎄', 'Pepperpot'], ['⚫🎂🥃', 'Black cake'], ['🧄🐖', 'Garlic pork'], ['🍚🫘🥥', 'Cook-up rice'], ['🍍🥧', 'Pine tart'], ['🧀🥢', 'Cheese straws'],
+  ['🌊🧱🚶', 'The Seawall'], ['💧🏔️⬇️', 'Kaieteur Falls'], ['🕰️🛒🐟', 'Stabroek Market'], ['🍬🟫', 'Demerara sugar'], ['🌉⛴️🚗🚗🚗', 'Demerara Harbour Bridge'],
+  ['💡❌😤', 'GPL blackout'], ['🚐🔊🎶', 'Minibus'], ['🥃🏪👴', 'Rum shop'], ['👻🌳🌙', 'Jumbie'], ['🦵🦵👩🎭', 'Long Lady'], ['🌺🔴🥤', 'Sorrel'], ['🫚🍺', 'Ginger beer'],
+  ['🫓🍛', 'Roti and curry'], ['🐟🍞', 'Bake and saltfish'], ['🥥🍠🍌', 'Metemgee'], ['🎨🌈💦', 'Phagwah'], ['🪔✨', 'Diwali'], ['🎭🎉🇬🇾', 'Mashramani'],
+  ['🏏🌴🏆', 'West Indies cricket'], ['🐦🌿🤢', 'Hoatzin'], ['🪷🛶', 'Giant water lily'], ['🗣️☕👵', 'Ole talk'], ['🧹🪟🎄', 'Christmas house cleaning']];
+EMOJI.soca = [['🔥🔥🔥', 'Hot Hot Hot'], ['💵🍷💃', 'Dollar Wine'], ['🚚💨', 'Big Truck'], ['🌿🌾', 'Savannah Grass'], ['⚡🛣️', 'Electric Avenue'], ['👶🔙', 'Baby Come Back'],
+  ['🍬🍑', 'Sugar Bum Bum'], ['👣👑', 'Follow the Leader'], ['🤏🍷', 'Tiny Winey'], ['👨‍👩‍👧‍👦🎉', 'Famalay'], ['🙅‍♀️💃', 'I Don’t Wanna Dance'], ['🥃♾️💀', 'Rum Till I Die']];
+
+// Draw It: Guyanese things you can actually draw on a phone.
+DOODLE.gy = ['Pepperpot|pepper pot', 'Black cake', 'Coconut', 'Mango', 'Minibus|bus', 'Waterfall|kaieteur|kaieteur falls', 'Seawall|sea wall', 'Hammock', 'Cricket bat|bat|cricket',
+  'Rum bottle|rum', 'Stilt walker|stilts|long lady', 'Water lily|lily', 'Roti', 'Plantain', 'Pine tart', 'Coconut tree|palm tree|palm', 'Jaguar', 'Capybara', 'Sugar cane|cane',
+  'Kite', 'Steel pan|steelpan', 'Fireworks', 'Masquerade|mask', 'Guyana flag|flag', 'Mosquito', 'Anaconda|snake', 'Clock tower|clock', 'Speedboat|boat', 'Rice', 'Pepper|hot pepper',
+  'Blackout|power cut', 'Sorrel', 'Curry', 'Fried fish|fish', 'Domino|dominoes', 'Rooster|cock', 'Donkey cart|donkey', 'Parrot', 'Cassava', 'Christmas curtains|curtains'];

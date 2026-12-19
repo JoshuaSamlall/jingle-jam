@@ -544,7 +544,8 @@ const Host = (() => {
         <li>Every guest gets a <b>secret mission</b> on their phone the moment they join. It runs quietly all party. Their name pops up on the TV with <b>Team pending</b>.</li>
         <li>As people arrive, click <b>👥 Guests & teams</b>: add a private note, a fun fact the Hat can say, and tick who already knows who. Team names can be changed there too.</li>
         <li>When everyone’s in, play <b>The Sorting Hat</b>. It splits up people who know each other and keeps the 3 teams even. Anyone who arrives later is sorted on the spot. Every point counts for your team all night.</li>
-        <li><b>Best order:</b> start with <b>The Long Game</b>, mix the rest, play <b>Secret Missions</b> near the end for the Showdown, and finish with the <b>Awards Ceremony</b>.</li>
+        <li><b>Best order:</b> The Sorting Hat, then The Long Game, then mix the rest (Taboo and Name That Tune are great with teams). Play <b>Secret Missions</b> near the end for the Showdown and finish with the <b>Awards Ceremony</b>, which crowns the winning team.</li>
+        <li><b>Name That Tune:</b> open the track list (or scan its QR on your phone), play each song from Spotify or YouTube, then press Space to start the clock.</li>
         <li>Sleigh Race and Poker Face use the phone’s motion sensor. On iPhone, guests tap the button and allow motion access when asked.</li>
         <li>If the page closes or refreshes, open the site again and press <b>Resume room</b>. Everyone keeps their spot and score (for 12 hours).</li>
         <li>Keep the laptop plugged in and set it not to sleep. Phones need internet (Wi-Fi or data). For karaoke, play the song on YouTube from any device.</li>

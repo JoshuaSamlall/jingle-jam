@@ -30,9 +30,11 @@ const MC = {
       }
     }
     const right = s.who.filter(p => s.ans[p] && s.ans[p].v === s.correct).length;
+    if (!speed) fastest = null; // no-race games: don't crown the quickest phone
     E.show({ ...s, scr: 'mcReveal', fastest, end: true, res: s.res, ph: null });
     E.sfx('reveal');
-    if (fastest) E.say(pick([`${E.name(fastest)} was fastest!`, `Quickest fingers: ${E.name(fastest)}.`, `${right} of you got it.`]));
+    if (!speed) E.say(right ? `${right} of you got it.` : 'Nobody got that one!');
+    else if (fastest) E.say(pick([`${E.name(fastest)} was fastest!`, `Quickest fingers: ${E.name(fastest)}.`, `${right} of you got it.`]));
     else E.say(pick(['Nobody got that one!', 'Ouch. Nobody!', 'Tough crowd.']));
   },
   tiles(s, reveal) {
@@ -80,14 +82,14 @@ GAMES.trivia = {
 /* ================= 2. Doodle Dash ================= */
 const DPTS = [1000, 850, 720, 620, 540, 480, 430, 390, 360, 340, 320, 300];
 GAMES.doodle = {
-  title: 'Doodle Dash', tag: 'Draw on your phone. Everyone races to guess.', color: '#4cc9f0',
+  title: 'Draw It', tag: 'Draw it on your phone. Everyone guesses.', color: '#4cc9f0',
   icon: ICON('<path d="M44 10l10 10-28 28H16V38z"/><path d="M38 16l10 10M12 56c8-4 14 2 22-2s10-6 18-2"/>'),
-  how: ['One player gets a secret word and draws it on their phone.', 'The drawing appears live on the TV. Everyone else types guesses.', 'The faster you guess, the more you score. The artist earns points for every correct guess.'],
+  how: ['One player picks a secret word (Guyanese and Christmas things) and draws it on their phone.', 'The drawing appears live on the TV. Everyone else types guesses on their phone.', 'Everyone who gets it scores 300, no matter who was first. The artist earns points for every correct guess.'],
   options: [
     { k: 'time', label: 'Drawing time', def: 80, choices: [[60, '60 s'], [80, '80 s'], [100, '100 s']] },
-    { k: 'deck', label: 'Words', def: 'mix', choices: [['mix', 'Mixed'], ['xmas', 'Christmas only'], ['hard', 'Hard mode']] }
+    { k: 'deck', label: 'Words', def: 'gy', choices: [['gy', 'Guyanese + Christmas'], ['mix', 'Mixed'], ['xmas', 'Christmas only'], ['hard', 'Hard mode']] }
   ],
-  say: 'Doodle Dash! Artists, warm up those fingers.',
+  say: 'Draw It! Artists, warm up those fingers.',
   get boardEvery() { return Math.max(3, Math.min(8, E.players().length)); },
   start(E) { E.g.queue = []; E.g.round = 0; this.advance(E); },
   advance(E) {
@@ -97,7 +99,7 @@ GAMES.doodle = {
     g.queue = g.queue.filter(p => ps.includes(p));
     if (!g.queue.length) { g.queue = shuffle(ps); g.round++; }
     const drawer = g.queue.shift();
-    const deck = E.opts.deck === 'xmas' ? DOODLE.xmas : E.opts.deck === 'hard' ? DOODLE.hard : DOODLE.xmas.concat(DOODLE.easy, DOODLE.easy);
+    const deck = E.opts.deck === 'gy' ? DOODLE.gy.concat(DOODLE.xmas) : E.opts.deck === 'xmas' ? DOODLE.xmas : E.opts.deck === 'hard' ? DOODLE.hard : DOODLE.xmas.concat(DOODLE.easy, DOODLE.easy);
     const words = E.bank('doodle-' + E.opts.deck, deck, 3);
     E.open({ scr: 'dpick', drawer, words, who: [drawer], time: 15, music: 'draw', label: `Round ${g.round} · ${E.name(drawer)} is up`, timer: false,
       waitMsg: `${E.name(drawer)} is choosing what to draw`, ph: { scr: 'choice', prompt: 'Pick something to draw. Only you can see these!', opts: words.map(w => w.split('|')[0]) } });
@@ -110,7 +112,7 @@ GAMES.doodle = {
     const m = matches(text, s.word);
     if (m === 2) {
       const n = s.got.length; s.got.push(pid); s.ans[pid] = { v: true, t: Date.now() - s.start };
-      E.award(pid, DPTS[n] || 300, s); E.res(pid, { ok: true, msg: n === 0 ? 'First to guess it!' : `Guess #${n + 1}` }, s);
+      E.award(pid, 300, s); E.res(pid, { ok: true, msg: 'You got it!' }, s);
       E.award(s.drawer, 200, s);
       s.feed.push({ pid, ok: true }); E.sfx('good');
       if (n === 0) E.say(`${E.name(pid)} got it!`);

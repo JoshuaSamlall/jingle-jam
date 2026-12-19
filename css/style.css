@@ -700,3 +700,4 @@ label.big.go{background:linear-gradient(#ff5a64,#d42335);box-shadow:0 6px 0 #8c1
 .envelope.open{animation:none}
 .ltap{color:#ffd9a0;font-weight:900;font-size:17px;text-align:center;margin:0;animation:fadeUp .8s 1s both}
 #mover .lhead small{color:#6b5636;font-size:12px}
+.x-hat p.big{font-size:2.4rem;font-weight:900;color:var(--gold);margin:.2rem 0}

@@ -1,7 +1,8 @@
 /* Jingle Jam Live — the ten new games */
 'use strict';
 GAMES.karaoke.tag = 'Someone sings. You judge.';
-GAME_ORDER.splice(0, GAME_ORDER.length, 'hat', 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'taboo', 'missions', 'karaoke', 'awards');
+GAMES.emoji.tag = 'Guyanese things, soca, Christmas.';
+GAME_ORDER.splice(0, GAME_ORDER.length, 'hat', 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'taboo', 'emoji', 'doodle', 'missions', 'karaoke', 'awards');
 const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
 const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
 

@@ -49,9 +49,9 @@ GAMES.closest = {
 GAMES.emoji = {
   title: 'Emoji Decoder', tag: 'Name the song or movie in emojis.', color: '#fee440',
   icon: ICON('<circle cx="32" cy="32" r="22"/><path d="M22 38c4 6 16 6 20 0"/><circle cx="24" cy="27" r="2" fill="currentColor"/><circle cx="40" cy="27" r="2" fill="currentColor"/>'),
-  how: ['An emoji puzzle appears on the TV.', 'Pick the matching title on your phone.', 'Speed counts. Streaks earn bonus points.'],
+  how: ['An emoji puzzle appears on the TV: Guyanese food and places, Caribbean songs, Christmas classics.', 'Pick the matching answer on your phone before the timer runs out.', 'Everyone who gets it right scores the same. Streaks earn bonus points.'],
   options: [
-    { k: 'cats', label: 'Categories', multi: true, def: ['xsongs', 'xmovies', 'movies', 'songs'], choices: [['xsongs', 'Christmas songs'], ['xmovies', 'Christmas movies'], ['movies', 'Movies'], ['songs', 'Pop songs'], ['tv', 'TV shows']] },
+    { k: 'cats', label: 'Categories', multi: true, def: ['guyana', 'soca', 'xsongs', 'xmovies'], choices: [['guyana', 'Guyanese things'], ['soca', 'Caribbean songs'], ['xsongs', 'Christmas songs'], ['xmovies', 'Christmas movies'], ['movies', 'Movies'], ['songs', 'Pop songs'], ['tv', 'TV shows']] },
     { k: 'time', label: 'Answer time', def: 20, choices: [[15, '15 s'], [20, '20 s'], [30, '30 s']] }
   ],
   say: 'Emoji Decoder! Translate the hieroglyphics.',
@@ -66,7 +66,7 @@ GAMES.emoji = {
     MC.open(E, { prompt: 'Name that ' + EMOJI_NAMES[cat], big: item[0], choices: [item[1], ...decoys], correct: 0, time: E.opts.time, label: `Puzzle ${E.g.n}` });
   },
   validate: MC.validate,
-  close(E, s) { MC.close(E, s); },
+  close(E, s) { MC.close(E, s, { base: 500, speed: 0 }); },
   tv: MC.tv
 };
 
