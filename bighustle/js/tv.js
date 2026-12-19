@@ -139,7 +139,7 @@ const TV = (() => {
       case 'turn': AU.sfx('reveal'); if (P[c.pid] && !showing) VOICE.say(`${nm(c.pid)}, roll de dice!`); break;
       case 'round': showQ.push({ kind: 'banner', ms: 2600, title: c.date, sub: `Round ${c.round} of ${game.S.maxR}` }); break;
       case 'move': animateMove(c); break;
-      case 'payday': AU.sfx2('cash'); flash(c.pid, '+' + money(50000)); break;
+      case 'payday': AU.sfx2('cash'); flash(c.pid, '+' + money(100000)); break;
       case 'buy': AU.sfx2('cash'); AU.sfx('stamp'); flash(c.pid, 'SOLD!'); break;
       case 'farm': showQ.push({ kind: 'scene', scene: 'farm', ms: 4500, title: 'De Lil Farm, Long Creek', sub: `${nm(c.pid)} just bought "a lil farm".`, say: `${nm(c.pid)} buy de lil farm. Is just a lil farm, eh.` }); break;
       case 'oil': showQ.push({ kind: 'scene', scene: 'oil', ms: 4500, title: 'OIL DADDY!', sub: `${nm(c.pid)} owns the Oil Block. Royalties every PAYDAY.`, say: `Big oil! ${nm(c.pid)} is de real big boss now.` }); break;
@@ -361,7 +361,7 @@ const TV = (() => {
   function sideHTML() {
     const S = game.S, P = S.players;
     const ps = S.order.filter(p => !P[p].gone).map(p => P[p]);
-    if (S.phase === 'lobby') return `<div class="sidehead">How to play</div><ol class="howp"><li><b>Roll</b> on your phone when it's your turn.</li><li><b>Buy</b> property, upgrade from bush lot to mansion, collect rent.</li><li>Pass <b>PAYDAY</b> for G$50,000.</li><li>Watch out for <b>GPL</b>, <b>GRA</b>, police on <b>Heroes Highway</b>, and Bacchanal cards.</li><li>Your item has a <b>secret</b>. Nobody knows when it happens.</li><li>Read <b>your own news</b>, make <b>deals</b>, send MMG. Your money is private.</li><li>Richest net worth on Old Year's Night wins.</li></ol>`;
+    if (S.phase === 'lobby') return `<div class="sidehead">How to play</div><ol class="howp"><li><b>Roll</b> on your phone when it's your turn.</li><li><b>Buy</b> property, upgrade from bush lot to mansion, collect rent.</li><li>Pass <b>PAYDAY</b> for G$100,000.</li><li>Watch out for <b>GPL</b>, <b>GRA</b>, police on <b>Heroes Highway</b>, and Bacchanal cards.</li><li>Your item has a <b>secret</b>. Nobody knows when it happens.</li><li>Read <b>your own news</b>, make <b>deals</b>, send MMG. Your money is private.</li><li>Richest net worth on Old Year's Night wins.</li></ol>`;
     return `<div class="sidehead">Players <small>money stays secret till the end</small></div>${ps.map(p => {
       const away = !p.seen || now() - p.seen > 20000;
       const v = p.veh && VEHICLES.find(x => x.id === p.veh.id);

@@ -333,3 +333,6 @@ html.phonemode{font-size:clamp(14px,4.1vw,18px)}
 .card.center>*{max-width:100%}
 .final .itemcard,.final .headline,.final .sums,.final .award{width:100%}
 .final .itemcard{text-align:left}
+.btn:disabled,.btn.dis,.btn.gold:disabled,.btn.gold.dis{background:#ffffff0a!important;color:var(--mut)!important;box-shadow:inset 0 0 0 2px #ffffff14!important;opacity:1;filter:none;cursor:not-allowed}
+.btn:disabled::before,.btn.dis::before{content:"🔒 ";}
+.cant{background:#0006;border-radius:12px;padding:10px;font-weight:800;color:var(--amber)}

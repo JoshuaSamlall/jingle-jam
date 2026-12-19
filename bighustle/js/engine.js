@@ -9,8 +9,8 @@
   const N = BOARD.length;
   const NODE = Object.fromEntries(BOARD.map((b, i) => [b.id, i]));
   const COLS = ['#ff5a5f', '#f5d375', '#2ec4b6', '#3a86ff', '#c77dff', '#ff7ac6', '#8ac926', '#ff924c', '#4cc9f0', '#f15bb5', '#fee440', '#9bf6ff'];
-  const START = { cash: 100 * G, mmg: 100 * G, bank: 300 * G };
-  const PAYDAY = 50 * G;
+  const START = { cash: 150 * G, mmg: 150 * G, bank: 300 * G };
+  const PAYDAY = 100 * G;
   const ACCTS = ['cash', 'mmg', 'bank'];
   const ACCT_NAME = { cash: 'Cash', mmg: 'MMG', bank: 'Bank' };
   const T = { dec: 20000, roll: 30000, away: 7000, auction: 12000, vote: 20000, perform: 30000, cvote: 15000, side: 20000 };
@@ -324,20 +324,29 @@
       }
       endTurn();
     }
+    // One clear way to pay: all accounts (bank, then MMG, then cash), or borrow the gap against your property.
+    function splitText(p, amt) { let left = amt; const parts = []; for (const a of ['bank', 'mmg', 'cash']) { const t = Math.min(left, p[a]); if (t > 0) { parts.push(`${ACCT_NAME[a]} ${money(t)}`); left -= t; } } return parts.join(' + '); }
+    function payOpts(p, cost, verb) {
+      const L = liquid(p);
+      if (L >= cost) return { opts: [{ id: 'pay', l: `${verb} for ${money(cost)}`, sub: `Paid from ${splitText(p, cost)}` }], note: '' };
+      const need = Math.max(10 * G, Math.ceil((cost - L) / 1000) * 1000);
+      if (loanMax(p) >= need) return { opts: [{ id: 'loan', l: `Borrow ${money(need)} & ${verb.toLowerCase()}`, sub: `Bank of Bacchanal loan on your property · you'll owe ${money(Math.round(need * 1.1))}` }], note: `You have ${money(L)} in cash, MMG and bank.` };
+      return { opts: [], note: `You have ${money(L)} in cash, MMG and bank${p.props.length ? `, and can only borrow ${money(loanMax(p))} on your property` : ''}. Not enough this time.` };
+    }
+    function payWith(pid, opt, cost) { if (opt === 'loan') { const need = Math.ceil((cost - liquid(P(pid))) / 1000) * 1000; if (need > 0) { const r = borrow(pid, Math.max(10 * G, need)); if (r.err) return r; } } return { ok: true }; }
     function landProp(pid, b) {
       const p = P(pid), pr = S.props[b.id];
       if (!pr) {
-        const opts = [];
-        for (const a of ['bank', 'mmg', 'cash']) opts.push({ id: 'buy_' + a, l: `Pay from ${ACCT_NAME[a]}`, sub: money(p[a]), dis: p[a] < b.price });
-        if (liquid(p) >= b.price && !ACCTS.some(a => p[a] >= b.price)) opts.push({ id: 'buy_mix', l: 'Pay from all accounts', sub: money(liquid(p)) });
-        opts.push({ id: 'pass', l: 'Pass (goes to auction)' });
+        const pay = payOpts(p, b.price, 'Buy');
+        const opts = [...pay.opts, { id: 'pass', l: pay.opts.length ? 'Pass: send it to auction' : 'Send it to auction (you can still bid)' }];
         cue('spot', { pid, node: b.id });
-        return decide(pid, 'buy', { title: `${b.name} is for sale`, text: `${money(b.price)} · rent from ${money(Math.round(b.price * .06 / 500) * 500)}`, opts, def: 'pass', data: { prop: b.id } });
+        return decide(pid, 'buy', { title: `${b.name} is for sale`, text: `${money(b.price)} · rent from ${money(Math.round(b.price * .06 / 500) * 500)}. ${pay.note}`, opts, def: 'pass', data: { prop: b.id } });
       }
       if (pr.owner === pid) {
         if (pr.lvl >= 5) { log(`${p.name} visits their mansion at ${b.name}.`); return endTurn(); }
         const c = upCost(b.id);
-        return decide(pid, 'upgrade', { title: `Your ${b.name}`, text: `Upgrade ${LEVELS[pr.lvl]} → ${LEVELS[pr.lvl + 1]} for ${money(c)}?`, opts: [{ id: 'up', l: `Upgrade (${money(c)})`, dis: liquid(p) < c }, { id: 'skip', l: 'Not now' }], def: 'skip', data: { prop: b.id } });
+        const pay = payOpts(p, c, 'Upgrade');
+        return decide(pid, 'upgrade', { title: `Your ${b.name}`, text: `Upgrade ${LEVELS[pr.lvl]} → ${LEVELS[pr.lvl + 1]} for ${money(c)}. ${pay.note}`, opts: [...pay.opts, { id: 'skip', l: 'Not now' }], def: 'skip', data: { prop: b.id } });
       }
       const rent = rentOf(b.id), owner = pr.owner;
       const ctx = { rent };
@@ -444,9 +453,11 @@
     }
     function carLot(pid) {
       const p = P(pid);
-      const opts = VEHICLES.filter(v => !p.veh || p.veh.id !== v.id).map(v => ({ id: 'car_' + v.id, l: `${v.ic} ${v.name}`, sub: money(v.price), dis: liquid(p) + vehValue(p) < v.price }));
+      const all = VEHICLES.filter(v => !p.veh || p.veh.id !== v.id);
+      const opts = all.filter(v => liquid(p) + vehValue(p) >= v.price).map(v => ({ id: 'car_' + v.id, l: `${v.ic} ${v.name}`, sub: `${money(v.price)}${p.veh ? ` (${money(Math.max(0, v.price - vehValue(p)))} after trade-in)` : ''}` }));
+      const cheapest = all.filter(v => liquid(p) + vehValue(p) < v.price)[0];
       opts.push({ id: 'skip', l: 'Just looking' });
-      return decide(pid, 'carlot', { title: 'Robb Street Car Lot', text: p.veh ? `Trade in your ${VEHICLES.find(v => v.id === p.veh.id).name} (worth ${money(vehValue(p))}) for something flashier?` : 'Salesman: "Boss, this one is foreign-used, only drive to church."', opts, def: 'skip', ic: '🚗' });
+      return decide(pid, 'carlot', { title: 'Robb Street Car Lot', text: (p.veh ? `Trade in your ${VEHICLES.find(v => v.id === p.veh.id).name} (worth ${money(vehValue(p))}) for something flashier?` : 'Salesman: "Boss, this one is foreign-used, only drive to church."') + (opts.length === 1 && cheapest ? ` Cheapest here is ${money(cheapest.price)}; you have ${money(liquid(p))}.` : ''), opts, def: 'skip', ic: '🚗' });
     }
     function buyCar(pid, vid) {
       const p = P(pid), v = VEHICLES.find(x => x.id === vid); if (!v) return { err: 'No such car' };
@@ -506,11 +517,12 @@
       }
       if (k === 'buy') {
         if (opt === 'pass') return startAuction(pid, d.data.prop), { ok: true };
-        const b = BOARD[NODE[d.data.prop]], r = buyProp(pid, b.id, opt.slice(4), b.price);
+        const b = BOARD[NODE[d.data.prop]], pw = payWith(pid, opt, b.price);
+        const r = pw.err ? pw : buyProp(pid, b.id, 'mix', b.price);
         if (r.err) { st.dec = d; st.stage = 'decide'; return r; }
         endTurn(); return { ok: true };
       }
-      if (k === 'upgrade') { if (opt === 'up') { const r = upgrade(pid, d.data.prop); if (r.err) { st.dec = d; st.stage = 'decide'; return r; } } endTurn(); return { ok: true }; }
+      if (k === 'upgrade') { if (opt !== 'skip') { const pw = payWith(pid, opt, upCost(d.data.prop)); const r = pw.err ? pw : upgrade(pid, d.data.prop); if (r.err) { st.dec = d; st.stage = 'decide'; return r; } } endTurn(); return { ok: true }; }
       if (k === 'card' || k === 'call') {
         if (d.data.airport) { resolveOpt(pid, AIRPORT.opts[+opt.slice(1)], 'Auntie at CJIA'); return endTurn(), { ok: true }; }
         const c = CARDS.find(x => x.id === d.data.card);
@@ -545,7 +557,7 @@
     function startAuction(pid, id) {
       const b = BOARD[NODE[id]];
       const min = Math.max(5 * G, Math.round(b.price * .1 / 5000) * 5000);
-      S.group = { kind: 'auction', prop: id, bid: 0, min, leader: null, bids: [], dl: now() + T.auction, from: pid };
+      S.group = { kind: 'auction', t0: now(), prop: id, bid: 0, min, leader: null, bids: [], dl: now() + T.auction, from: pid };
       S.step.stage = 'group';
       cue('auction', { node: id }); log(`${b.name} goes to auction! Bids open at ${money(min)}.`);
       touch();
@@ -835,7 +847,7 @@
         },
         dec: st && st.dec && st.dec.pid === pid ? { kind: st.dec.kind, id: st.dec.id, title: st.dec.title, text: st.dec.text, opts: st.dec.opts, def: st.dec.def, ic: st.dec.ic, who: st.dec.who, dl: st.dec.dl } : null,
         roll: st && st.stage === 'roll' && st.pid === pid ? { dl: st.dl, n: st.n } : null,
-        group: g ? (g.kind === 'auction' ? { kind: 'auction', prop: g.prop, bid: g.bid, min: g.min, leader: g.leader, dl: g.dl } : g.kind === 'vote' ? { kind: 'vote', opts: g.opts, mine: g.votes[pid] || null, n: Object.keys(g.votes).length, dl: g.dl } : { kind: 'challenge', pid: g.pid, ch: g.ch, stage: g.stage, mine: g.votes[pid] || null, dl: g.dl }) : null,
+        group: g ? (g.kind === 'auction' ? { kind: 'auction', dl0: g.t0, prop: g.prop, bid: g.bid, min: g.min, leader: g.leader, dl: g.dl } : g.kind === 'vote' ? { kind: 'vote', opts: g.opts, mine: g.votes[pid] || null, n: Object.keys(g.votes).length, dl: g.dl } : { kind: 'challenge', pid: g.pid, ch: g.ch, stage: g.stage, mine: g.votes[pid] || null, dl: g.dl }) : null,
         trades: Object.values(S.trades).filter(t => t.st === 'open' && (t.from === pid || t.to === pid)).map(t => ({ id: t.id, from: t.from, to: t.to, text: tradeText(t, pid), mine: t.from === pid, exp: t.exp })),
         tk: p.tk,
         last: S.log.slice(-4).map(l => l.text),

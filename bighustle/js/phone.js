@@ -7,7 +7,7 @@ const Phone = (() => {
   const KEY = 'bh-player' + (PARAMS.get('slot') || '');
   let me = store.get(KEY) || {}, room = '', net = null, view = null, parts = { feed: [], ledger: [], inbox: [] }, raw = { v: '', feed: '', ledger: '', inbox: '' };
   let tab = 'play', offset = 0, status = 'connecting', joined = false, taken = [], pending = {}, wake = null;
-  let seenTk = 0, shownTk = [], newsSeen = new Set(), newsHold = 0, filter = 'all', sheet = null, lastTurn = false;
+  let hideAuction = '', seenTk = 0, shownTk = [], newsSeen = new Set(), newsHold = 0, filter = 'all', sheet = null, lastTurn = false;
   const app = () => $('#app');
   const tokName = id => (TOKENS.find(t => t.id === id) || {}).name || id;
   const hostNow = () => Date.now() + offset;
@@ -266,7 +266,7 @@ const Phone = (() => {
     const v = view, el = $('#ov'); if (!el) return;
     let k = '', html = '';
     if (v.dec) { k = 'd' + v.dec.id; html = decHTML(v.dec); }
-    else if (v.group) { const g = v.group; k = 'g' + g.kind + g.stage + g.bid + g.leader + g.mine + g.n; html = groupHTML(g); }
+    else if (v.group && !(v.group.kind === 'auction' && hideAuction === v.group.prop + v.group.dl0)) { const g = v.group; k = 'g' + g.kind + g.stage + g.bid + g.leader + g.mine + g.n; html = groupHTML(g); }
     else if (v.me.side) { k = 's' + v.me.side.dl; html = sideHTML(v.me.side); }
     else {
       const next = v.tk.find(t => t.id > seenTk && ['power', 'jail', 'mission', 'trade', 'note', 'asset'].includes(t.kind) || (t.id > seenTk && t.kind === 'charge' && Math.abs(t.amt) >= 10000));
@@ -293,7 +293,8 @@ const Phone = (() => {
       const b = BOARD.find(x => x.id === g.prop), L = pl(g.leader), need = g.bid ? g.bid + 5000 : g.min;
       const steps = g.bid ? [5000, 25000, 100000].map(s => g.bid + s) : [g.min, g.min + 25000, g.min + 100000];
       return `<div class="dec auction"><div class="dic">🔨</div><small>AUCTION</small><h2>${esc(b.name)}</h2><p>List price ${money(b.price)}</p><div class="abid">${g.bid ? money(g.bid) : 'No bids yet'}</div><p>${L ? (g.leader === m.pid ? '<b class="good">You\'re winning!</b>' : `Leading: <b style="color:${L.col}">${esc(L.name)}</b>`) : `Opening bid ${money(g.min)}`}</p>
-        <div class="dopts three">${steps.map(a => `<button class="btn gold" data-bid="${a}" ${a > m.liquid ? 'disabled' : ''}>${money(a)}</button>`).join('')}</div><p class="muted small">You have ${money(m.liquid)} liquid. Minimum next bid ${money(need)}.</p><div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="12000"></i></div></div>`;
+        ${steps.some(a => a <= m.liquid) ? `<div class="dopts three">${steps.filter(a => a <= m.liquid).map(a => `<button class="btn gold" data-bid="${a}">${money(a)}</button>`).join('')}</div><p class="muted small">You have ${money(m.liquid)} in cash, MMG and bank.</p>` : `<p class="cant">You have ${money(m.liquid)}, and the next bid is ${money(need)}. You can't bid on this one.</p>`}
+        ${g.leader === m.pid ? '' : '<button class="btn" data-nobid>Not bidding, hide this</button>'}<div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="12000"></i></div></div>`;
     }
     if (g.kind === 'vote') return `<div class="dec vote"><div class="dic">🏛️</div><small>PARLIAMENT</small><h2>Budget vote</h2><p>Majority wins. A tie means nothing passes.</p><div class="dopts">${BUDGET.map(b => `<button class="btn ${g.mine === b.id ? 'gold' : ''}" data-vote="${b.id}">${esc(b.l)}<small>${esc(b.x)}</small></button>`).join('')}</div><p class="muted small">${g.n} voted${g.mine ? ' · you can change your vote' : ''}</p><div class="tbar"><i class="dbar" data-dl="${g.dl}"></i></div></div>`;
     const p = pl(g.pid);
@@ -355,11 +356,12 @@ const Phone = (() => {
     if (D.roll != null) return act({ a: 'roll' }, t);
     if (D.dec) return act({ a: 'dec', id: +D.did, opt: D.dec }, t);
     if (D.bid) return act({ a: 'bid', amt: +D.bid }, t);
+    if (D.nobid != null) { hideAuction = view.group.prop + view.group.dl0; ovKey = null; renderOverlay(); return; }
     if (D.vote) return act({ a: 'vote', v: D.vote }, t);
     if (D.cdone != null) return act({ a: 'cdone' }, t);
     if (D.side) return act({ a: 'side', to: D.side }, t);
     if (D.tkok) { seenTk = Math.max(seenTk, +D.tkok); shownTk.push(+D.tkok); store.set(KEY + '-tk-' + room, seenTk); ovKey = null; const was = view.tk.find(x => x.id === +D.tkok); renderOverlay(); if (was && was.kind === 'trade') { tab = 'bacchanal'; $$('#pnav button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab)); renderTab(true); } return; }
-    if (D.reopen != null) { ovKey = null; renderOverlay(); return; }
+    if (D.reopen != null) { hideAuction = ''; ovKey = null; renderOverlay(); return; }
     if (D.go) { tab = D.go; $$('#pnav button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab)); renderTab(true); return; }
     if (D.sheet) return openSheet(D.sheet, { to: D.to });
     if (D.pick) { sheet.to = D.pick; $$('[data-pick]').forEach(b => b.classList.toggle('on', b === t)); if (sheet.kind === 'deal') { const keep = { gp: $('#gp').value, gc: $('#gc').value, wc: $('#wc').value }; openSheet('deal', { to: D.pick }); $('#gp').value = keep.gp; $('#gc').value = keep.gc; $('#wc').value = keep.wc; } return; }
