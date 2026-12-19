@@ -820,7 +820,7 @@ GAMES.taboo = {
     if (s0 && s0.scr === 'tbcue') return this.go(E, s0.t, s0.giver);
     E.g.turn++; this.cue(E);
   },
-  card(E) { if (!E.g.deck.length) E.g.deck = shuffle(TABOO.map((_, i) => i)); return E.g.deck.pop(); },
+  card(E) { const i = E.bank('taboo', TABOO.map((_, i) => i), 1)[0]; return i == null ? Math.floor(Math.random() * TABOO.length) : i; },
   go(E, t, giver) {
     E.open({ scr: 'taboo', t, giver, time: E.opts.len, music: false, ci: 1, card: this.card(E), got: [], skip: 0, foul: 0, noTally: true, label: `${this.tname(E, t)} turn`, nextLabel: 'End turn', who: E.all().map(p => p.pid) });
     E.sfx('stamp');
@@ -861,3 +861,23 @@ GAMES.taboo = {
       <div class="tcount">✓ ${s.got.length}</div><div class="tgots">${words}</div>${s.lastFoul ? `<p class="tfoulmsg">🚨 FOUL called by ${esc(s.lastFoul)}! (${s.foul})</p>` : ''}</div>`;
   },
 };
+
+/* Example rounds shown at the end of each walkthrough */
+Object.entries({
+  hat: 'The Hat thinks out loud about each person, then shouts their team. Cheer when you hear yours!',
+  longgame: 'You secretly pick who wins tonight, who comes last, and who wins the most games. Nobody sees your picks until the Awards.',
+  roomknows: 'Everyone answers “How many countries have you visited?” Then you guess: who in this room has visited the MOST?',
+  mind: '“Guyana is the only country in South America where English is the official language.” True! Bet 3× if you’re sure.',
+  hotseat: 'Amy is in the hot seat: “What is Amy going back for seconds of?” Amy answers secretly. Everyone else guesses what she picked.',
+  defuse: 'Your phone says “The code has no 🎄 in it.” Someone else’s says “⭐ comes first.” Talk it out, then punch the code in.',
+  photo: '“Take your best Christmas-morning face.” Snap a selfie, then everyone votes for the funniest. You can’t vote for your own.',
+  sleigh: 'When the TV says GO, shake your phone like you’re mixing a black cake. The harder you shake, the faster your sleigh. First to the finish wins.',
+  poker: '“Amy, the current just came back. What do you plug in first?” Amy answers. Everyone holds their phone still and tries not to laugh.',
+  tune: 'The host plays a song. Your phone shows 4 titles: Hot Hot Hot, Dollar Wine, Big Truck, Famalay. Pick one before the timer runs out.',
+  taboo: 'The card says PEPPERPOT, and you can’t say Cassareep, Meat, Christmas or Stew. Try: “Dark, slow-cooked, you eat it with bread on the 25th…”',
+  emoji: '🌶️🍲🎄 on the TV. Is it Pepperpot, Garlic pork, Cook-up rice or Metemgee? Pick on your phone.',
+  doodle: 'The artist picks “Coconut tree” and draws it. Everyone types guesses like “palm tree” on their phone. Close guesses get a hint.',
+  missions: 'The TV shows four missions. Which one was Ben’s? Ben confesses on his phone whether he pulled it off.',
+  karaoke: 'Ben sings. Everyone taps CHEER and gives a score out of 10. Ben’s points come from your scores.',
+  awards: 'Awards for the night: Most Gullible, Tone Deaf, Loose Lips… then the Long Game pays out and the winning team is crowned.',
+}).forEach(([k, v]) => { if (GAMES[k]) GAMES[k].example = v; });

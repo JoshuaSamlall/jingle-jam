@@ -196,6 +196,7 @@ const Host = (() => {
     const mis = ST.night && ST.night.missions && ST.night.missions[pid];
     const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length, mission: mis ? mis.text : '', team: teamInfo(ST, p.team) }, game: G ? G.title : '' };
     if (ST.phase === 'hub' || ST.phase === 'setup') return { ...base, scr: 'lobby', pick: ST.phase === 'setup' ? G.title : '' };
+    if (ST.phase === 'howto') { const st = howSteps(G); return { ...base, scr: 'wait', title: `How to play ${G.title}`, sub: `${ST.how.i + 1}/${st.length} · ${st[ST.how.i]}` }; }
     if (ST.phase === 'board' || ST.phase === 'gameover') {
       const gr = ST.order.filter(x => P()[x] && !P()[x].gone).sort((a, b) => P()[b].gscore - P()[a].gscore);
       return { ...base, scr: 'rank', grank: gr.indexOf(pid) + 1, final: ST.phase === 'gameover' };
@@ -230,6 +231,7 @@ const Host = (() => {
     AU.init();
     const G = GAMES[ST.gid];
     if (ST.phase === 'setup') return startGame();
+    if (ST.phase === 'howto') { const st = howSteps(GAMES[ST.gid]); if (ST.how.i < st.length - 1) { ST.how.i++; changed(); sayHow(); return; } return beginGame(); }
     if (ST.phase === 'board') { ST.phase = 'game'; return G.advance(E); }
     if (ST.phase === 'gameover') { ST.phase = 'hub'; ST.gid = null; ST.step = null; AU.loop('jingle'); return changed(); }
     if (ST.phase !== 'game' || !ST.step) return;
@@ -254,10 +256,32 @@ const Host = (() => {
     const G = GAMES[ST.gid];
     const n = E.players().length, need = G.min || 1;
     if (n < need) { toast(n === 0 ? 'Nobody has joined yet. Scan the QR code with a phone first.' : `${G.title} needs at least ${need} phones. ${n} connected so far.`, true); AU.sfx('buzz'); return; }
+    if (howSteps(G).length && !ST.skipHow) return beginHow();
+    beginGame();
+  }
+  // Walkthrough: before each game the TV teaches it one big step at a time (voice reads it); phones show the same tip.
+  const howSteps = G => (G.how || []).concat(G.example ? ['Example: ' + G.example] : []);
+  let howT = 0;
+  function beginHow() {
+    ST.phase = 'howto'; ST.how = { i: 0 }; AU.loop('jingle'); AU.sfx('whoosh'); changed(); sayHow();
+  }
+  function sayHow() {
+    const G = GAMES[ST.gid], st = howSteps(G), i = ST.how.i; clearTimeout(howT);
+    VOICE.say((i === 0 ? `How to play ${G.title}. ` : '') + st[i]);
+    if (i < st.length - 1) howT = setTimeout(() => { if (ST.phase === 'howto' && ST.how.i === i) { ST.how.i++; changed(); sayHow(); } }, 2200 + st[i].length * 62);
+  }
+  function beginGame() {
+    clearTimeout(howT);
+    const G = GAMES[ST.gid];
     ST.phase = 'game'; ST.g = {}; ST.items = 0; ST.step = null;
     ST.order.forEach(p => P()[p].gscore = 0); ST.snap = Object.fromEntries(ST.order.map(p => [p, 0]));
     if (G.say) VOICE.say(G.say);
     G.start(E);
+  }
+  function howHTML() {
+    const G = GAMES[ST.gid], st = howSteps(G);
+    return `<div class="walk" style="--gc:${G.color}"><div class="hicon">${G.icon}</div><h1>How to play <b>${esc(G.title)}</b></h1>
+      <ol class="hsteps">${st.map((t, k) => `<li class="hstep ${k <= ST.how.i ? 'on' : ''} ${t.startsWith('Example: ') ? 'ex' : ''}"><span class="hn">${t.startsWith('Example: ') ? '💡' : k + 1}</span><span>${esc(t.replace(/^Example: /, ''))}</span></li>`).join('')}</ol></div>`;
   }
   function gameOver() {
     const G = GAMES[ST.gid];
@@ -321,6 +345,7 @@ const Host = (() => {
       b += btn('next', nextLabel + ' <kbd>Space</kbd>', 'go');
     } else if (ph === 'gameover') b += btn('next', 'Back to games <kbd>Space</kbd>', 'go');
     else if (ph === 'setup') b += btn('hub', 'Back') + btn('next', 'Start game <kbd>Space</kbd>', 'go');
+    else if (ph === 'howto') { const st = howSteps(GAMES[ST.gid]); b += btn('skiphow', 'Skip, let’s play') + btn('next', (ST.how.i < st.length - 1 ? 'Next tip' : 'Let’s play!') + ' <kbd>Space</kbd>', 'go'); }
     const tog = `${btn('music', AU.musicOn ? 'Music on' : 'Music off', 'ghost')}${btn('voice', VOICE.on ? 'Voice on' : 'Voice off', 'ghost')}${btn('fs', 'Full screen', 'ghost')}`;
     return `<footer class="ctl">${left}<div class="cbtns">${tog}<span class="sep"></span>${b}</div></footer>`;
   }
@@ -334,6 +359,7 @@ const Host = (() => {
       let body = '';
       if (ST.phase === 'hub') body = hubHTML();
       else if (ST.phase === 'setup') body = setupHTML();
+      else if (ST.phase === 'howto') body = howHTML();
       else if (ST.phase === 'board') body = boardHTML();
       else if (ST.phase === 'gameover') body = overHTML();
       else if (s) body = GAMES[ST.gid].tv(E, s);
@@ -350,6 +376,7 @@ const Host = (() => {
   }
   function renderLive() {
     const np = $('#netpill'); if (np) np.innerHTML = netPill();
+    if (ST.phase === 'howto') { $$('.hstep').forEach((el, k) => el.classList.toggle('on', k <= ST.how.i)); const f = $('.ctl'); if (f) f.outerHTML = controls(); }
     if (ST.phase === 'hub' || ST.phase === 'setup') { const l = $('#lobbyPlayers'); if (l) { l.innerHTML = lobbyPlayersHTML(); fitPlayers(); } const c = $('#pcount'); if (c) c.textContent = E.all().length; const nb = $('#nightboard'); if (nb) nb.innerHTML = nightHTML(); }
     const a = $('#answered'), s = ST.step;
     if (a && s && s.who && s.noTally) a.innerHTML = '';
@@ -493,11 +520,12 @@ const Host = (() => {
     switch (t.dataset.act) {
       case 'next': return next();
       case 'wifi': return wifiDialog();
+      case 'skiphow': if (ST.phase === 'howto') beginGame(); return;
       case 'guests': return guestsDialog();
       case 'pause': return togglePause();
       case 'time': return addTime(15);
       case 'end': return endGame();
-      case 'hub': if (ST.phase === 'setup' || ST.phase === 'gameover' || ST.phase === 'hub') return toHub(); return;
+      case 'hub': if (ST.phase === 'setup' || ST.phase === 'howto' || ST.phase === 'gameover' || ST.phase === 'hub') return toHub(); return;
       case 'music': AU.setMusic(!AU.musicOn); if (AU.musicOn) AU.loop(ST.phase === 'hub' ? 'jingle' : (ST.step && ST.step.mode === 'input' ? (ST.step.music || 'think') : '')); return renderTV();
       case 'voice': VOICE.on = !VOICE.on; if (!VOICE.on) try { speechSynthesis.cancel(); } catch {} return renderTV();
       case 'fs': try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch {} return;

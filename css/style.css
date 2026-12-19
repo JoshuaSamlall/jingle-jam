@@ -713,3 +713,13 @@ label.big.go{background:linear-gradient(#ff5a64,#d42335);box-shadow:0 6px 0 #8c1
  .gname{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:1.3rem;line-height:1.05}
  .gtag{-webkit-line-clamp:1;font-size:.95rem}
 }
+
+/* How-to-play walkthrough */
+.walk{display:grid;align-content:center;justify-items:center;gap:1.2rem;height:100%;max-width:110rem;margin:0 auto}
+.walk .hicon{width:6rem;height:6rem;color:var(--gc);animation:popIn .6s cubic-bezier(.2,1.6,.4,1)}.walk .hicon svg{width:100%;height:100%}
+.walk h1{font-family:var(--disp);font-weight:400;font-size:3.4rem;margin:0;text-align:center}.walk h1 b{color:var(--gc);font-weight:400}
+.hsteps{list-style:none;padding:0;margin:0;display:grid;gap:1rem;width:100%}
+.hstep{display:grid;grid-template-columns:3.6rem 1fr;gap:1.2rem;align-items:center;background:#0006;border:2px solid color-mix(in srgb,var(--gc) 50%,#0000);border-radius:1.4rem;padding:1rem 1.6rem;font-size:2.1rem;font-weight:800;line-height:1.25;opacity:.12;transform:translateX(-2rem);transition:opacity .6s,transform .6s}
+.hstep.on{opacity:1;transform:none}.hstep:not(.on){filter:blur(2px)}
+.hstep .hn{width:3.6rem;height:3.6rem;border-radius:50%;background:var(--gc);color:#111;display:grid;place-items:center;font-family:var(--disp);font-size:2rem}
+.hstep.ex{background:color-mix(in srgb,var(--gc) 18%,#0008);font-style:italic}.hstep.ex .hn{background:#fff}
