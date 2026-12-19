@@ -125,7 +125,7 @@ const Phone = (() => {
       <header class="phead" id="phead"></header>
       <section class="hero" id="hero"></section>
       <main class="pmain" id="pmain"></main>
-      <nav class="pnav" id="pnav">${[['play', '🎲', 'Play'], ['wallet', '💰', 'Wallet'], ['empire', '🏠', 'Empire'], ['bacchanal', '💬', 'Bacchanal'], ['news', '🗞️', 'News']].map(([k, ic, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><span class="nic">${ic}</span><span class="nl">${l}</span><i class="badge" id="b-${k}"></i></button>`).join('')}</nav>
+      <nav class="pnav" id="pnav">${[['play', '🎲', 'Play'], ['wallet', '💳', 'Wallet'], ['empire', '🏛️', 'Empire'], ['bacchanal', '💬', 'Bacchanal'], ['news', '📰', 'News']].map(([k, ic, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><span class="nic">${ic}</span><span class="nl">${l}</span><i class="badge" id="b-${k}"></i></button>`).join('')}</nav>
       <div id="ov"></div><div id="sheet"></div><div id="ptoast"></div></div>`;
     $$('#pnav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; $$('#pnav button').forEach(x => x.classList.toggle('on', x === b)); if (tab === 'bacchanal') markRead(); if (tab === 'news') newsHold = 0; renderTab(true); buzz(10); });
     document.addEventListener('click', onClick);
@@ -147,14 +147,14 @@ const Phone = (() => {
   }
   function renderHead() {
     const v = view, m = v.me, pub = v.pub, tp = pl(pub.turn);
-    const turnTxt = pub.phase === 'lobby' ? 'In the lobby' : pub.phase === 'over' ? 'Game over' : v.roll ? 'YOUR TURN' : tp ? `${tp.name}'s turn` : '…';
-    $('#phead').innerHTML = `<div class="hav" style="--c:${m.col}">${tokenSvg(m.tok)}</div><div class="hname"><b>${esc(m.name)}</b><small>${esc(m.status)}</small></div>
-      <div class="hmeta"><span class="hround">${pub.phase === 'play' ? `${esc(pub.date)} · R${pub.round}/${pub.maxR}` : ''}</span><span class="hturn ${v.roll || (v.dec && v.dec.kind) ? 'mine' : ''}">${esc(turnTxt)}</span></div><span class="ndot ${status === 'open' ? 'ok' : 'bad'}" title="Connection"></span>`;
+    const turnTxt = pub.phase === 'lobby' ? 'In the lobby' : pub.phase === 'over' ? 'Game over' : v.roll ? 'YOUR TURN' : v.dec ? 'DECIDE NOW' : tp ? `${tp.name}'s turn` : '…';
+    $('#phead').innerHTML = `<div class="garland" aria-hidden="true"></div><span class="token" style="--c:${m.col}">${tokenSvg(m.tok)}</span><div class="hname"><b>${esc(m.name)}</b><small>${esc(m.status)} · ${esc(tokName(m.tok))}</small></div>
+      <div class="hmeta"><span class="hround">${pub.phase === 'play' ? `${esc(pub.date).toUpperCase()} · ROUND ${pub.round}/${pub.maxR}` : 'BIG HUSTLE'}</span><span class="hturn ${v.roll || v.dec ? 'mine' : ''}"><span class="ndot ${status === 'open' ? 'ok' : 'bad'}" title="Connection"></span>${esc(turnTxt)}</span></div>`;
   }
   function renderHero() {
     const m = view.me, liab = m.debts + m.loan;
     $('#hero').className = 'hero ' + (tab === 'play' || tab === 'wallet' ? 'full' : 'mini');
-    $('#hero').innerHTML = `<div class="hnw"><small>NET WORTH</small><b class="num">${money(m.nw)}</b></div>
+    $('#hero').innerHTML = `<div class="hnw"><div><small>NET WORTH</small><b class="num">${money(m.nw)}</b></div><span class="private">🔒 Private</span></div>
       <div class="hacc"><span><small>CASH</small><b class="num">${money(m.cash)}</b></span><span><small>MMG</small><b class="num">${money(m.mmg)}</b></span><span><small>BANK</small><b class="num">${money(m.bank)}</b></span></div>
       ${liab ? `<div class="hliab">Owes <b class="num">${money(liab)}</b>${m.loan ? ` (loan ${money(m.loan)})` : ''}</div>` : ''}`;
   }
@@ -181,27 +181,37 @@ const Phone = (() => {
     if (pub.phase === 'lobby') return `<div class="card center"><div class="bigtok">${tokenSvg(m.tok, 'bob')}</div><h2>You're in, ${esc(m.name)}!</h2><p class="muted">Waiting for the host to start. ${pub.players.length} player${pub.players.length === 1 ? '' : 's'} so far.</p><div class="lobbyps">${pub.players.map(p => `<span style="--c:${p.col}">${tokenSvg(p.tok)}${esc(p.name)}</span>`).join('')}</div><p class="muted small">Tip: your item has a secret power. Nobody knows when it happens.</p></div>`;
     if (pub.phase === 'over' && v.final) return finalTab();
     const d = b.d && DISTRICTS[b.d];
-    const loc = `<div class="loc" style="--dc:${d ? d.col : '#2e7d32'}"><div class="locic">${b.type === 'prop' ? (pr ? LEVEL_IC[pr.lvl] : b.d === 'oil' ? '🛢️' : '🏷️') : b.ic}</div><div class="loctxt"><small>${esc(pub.date)} · YOU ARE AT</small><b>${esc(b.name)}</b><span>${b.type === 'prop' ? (owner ? `Owned by ${esc(owner.name)} · ${LEVELS[pr.lvl]}` : `For sale · ${money(b.price)}`) : esc(b.sub || '')}${m.jail ? ' · 🚔 IN LOCKUP' : ''}</span></div><div class="locveh">${m.veh ? `${m.veh.ic}<small>${esc(m.veh.name)}</small>` : '🚶<small>On foot</small>'}</div></div>`;
+    const desc = b.type === 'prop' ? `${d ? esc(d.name) + ' · ' : ''}${owner ? `Owned by ${esc(owner.name)} · ${LEVELS[pr.lvl]}` : `For sale · ${money(b.price)}`}` : esc(b.sub || '');
+    const loc = `<div class="loc ${b.type === 'prop' ? 'house' : 'spot'}" style="--dc:${d ? d.col : '#d4ba63'}">${b.type === 'prop' ? '' : `<span class="locic" aria-hidden="true">${b.ic}</span>`}<div class="locbody"><div class="kicker">${m.jail ? '🚔 In Brickdam Lockup' : `${esc(pub.date)} · You're at`}</div><h2>${esc(b.name)}</h2><div class="desc">${desc}</div></div><span class="locveh">${m.veh ? `${m.veh.ic} ${esc(m.veh.name)}` : '🚶 On foot'}</span></div>`;
     let main;
     if (v.roll) main = `<button class="btn roll" data-roll>🎲 ROLL DICE</button><div class="tbar"><i id="rollbar"></i></div>`;
-    else if (v.dec) main = `<button class="btn gold big" data-reopen>Your decision is waiting ▸</button>`;
-    else if (v.group) main = `<button class="btn gold big" data-reopen>${v.group.kind === 'auction' ? '🔨 Auction live: bid now ▸' : v.group.kind === 'vote' ? '🏛️ Vote now ▸' : '🎤 Challenge ▸'}</button>`;
-    else { const tp = pl(pub.turn); main = `<div class="waiting">${tp ? `${tokenSvg(tp.tok)}<span>Waiting on <b style="color:${tp.col}">${esc(tp.name)}</b>${pub.stage === 'decide' ? ' to decide' : pub.stage === 'moving' ? ' (moving)' : pub.stage === 'roll' ? ' to roll' : ''}</span>` : '<span>Next turn coming…</span>'}</div>`; }
+    else if (v.dec) main = `<button class="next" data-reopen><span class="numicon">${v.dec.kind === 'buy' ? '🏷️' : v.dec.ic || '🤔'}</span><div><strong>${v.dec.kind === 'buy' ? 'Property decision waiting' : 'Your decision is waiting'}</strong><small>${esc(v.dec.title)}</small></div><span class="go">›</span></button>`;
+    else if (v.group) main = `<button class="next" data-reopen><span class="numicon">${v.group.kind === 'auction' ? '🔨' : v.group.kind === 'vote' ? '🏛️' : '🎤'}</span><div><strong>${v.group.kind === 'auction' ? 'Auction live' : v.group.kind === 'vote' ? 'Budget vote' : 'Seawall challenge'}</strong><small>${v.group.kind === 'auction' ? 'Tap to see the bids' : 'Tap to vote'}</small></div><span class="go">›</span></button>`;
+    else { const tp = pl(pub.turn); main = `<div class="waiting">${tp ? `<span class="wtok" style="--c:${tp.col}">${tokenSvg(tp.tok)}</span><span>Waiting on <b style="color:${tp.col}">${esc(tp.name)}</b>${pub.stage === 'decide' ? ' to decide' : pub.stage === 'moving' ? ' (moving)' : pub.stage === 'roll' ? ' to roll' : ''}</span>` : '<span>Next turn coming…</span>'}</div>`; }
     const myDeals = v.trades.filter(t => !t.mine).length;
     const latest = parts.feed.slice(-2).reverse();
     return `${loc}${main}
       ${myDeals ? `<button class="short" data-go="bacchanal">🤝 ${myDeals} deal${myDeals > 1 ? 's' : ''} waiting for you ▸</button>` : ''}
       ${m.side ? `<button class="short gold" data-reopen>🎁 Pick who to share with ▸</button>` : ''}
       <div class="card"><div class="ch">What just happened</div><ul class="lastlog">${v.last.slice().reverse().map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>
-      ${latest.length ? `<button class="card newsprev" data-go="news"><div class="ch">🗞️ 592 Bacchanal News <span class="live">LIVE</span></div>${latest.map(f => `<div class="np"><span>${f.ic}</span><b>${esc(f.h)}</b></div>`).join('')}</button>` : ''}`;
+      ${latest.length ? `<button class="news-preview" data-go="news"><span class="newsmark">592</span><div><div class="kicker">Bacchanal News · <span class="live">LIVE</span></div>${latest.map(f => `<div class="headline">${f.ic} ${esc(f.h)}</div>`).join('')}</div></button>` : ''}`;
   }
   function walletTab() {
     const m = view.me;
     const led = parts.ledger.slice().reverse().slice(0, 30);
-    return `<div class="accts">${[['cash', '💵', 'Cash', 'In your pocket. Pickpockets love it.'], ['mmg', '📱', 'MMG', 'Phone money. Send to players.'], ['bank', '🏦', 'Bank', 'Bank of Bacchanal. Mystery charges.']].map(([k, ic, l, s]) => `<div class="acct a-${k}"><span class="aic">${ic}</span><small>${l}</small><b class="num">${money(m[k])}</b><em>${s}</em></div>`).join('')}</div>
-      <div class="card sums"><div><small>Liquid money</small><b class="num">${money(m.liquid)}</b></div><div><small>Net worth</small><b class="num">${money(m.nw)}</b></div>${m.debts ? `<div class="neg"><small>Debts</small><b class="num">${money(m.debts)}</b></div>` : ''}${m.loan ? `<div class="neg"><small>Loan owed</small><b class="num">${money(m.loan)}</b></div>` : ''}${m.recv ? `<div class="pos"><small>Owed to you</small><b class="num">${money(m.recv)}</b></div>` : ''}<p class="muted small">Net worth = money + property + vehicle + money owed to you − debts. Property is not cash.</p></div>
-      <div class="acts"><button class="btn" data-sheet="move">🔁 Move money</button><button class="btn" data-sheet="send">📲 Send MMG</button><button class="btn" data-sheet="loan">🏦 Loans</button>${m.debts ? '<button class="btn red" data-paydebt>Pay debts</button>' : ''}</div>
-      <div class="card"><div class="ch">Transactions</div>${led.length ? `<ul class="ledger">${led.map(l => `<li class="${l.amt > 0 ? 'in' : 'out'}"><span class="lw">${esc(l.what)}<small>${esc(l.acct.toUpperCase())}${l.cp ? ' · ' + esc(l.cp) : ''}</small></span><b class="num">${l.amt > 0 ? '+' : '−'}${money(Math.abs(l.amt))}</b></li>`).join('')}</ul>` : '<p class="muted">No transactions yet.</p>'}</div>`;
+    const L = Math.max(1, m.cash + m.mmg + m.bank), pc = k => (Math.max(0, m[k]) / L * 100).toFixed(1);
+    const assets = Math.max(0, m.nw - m.liquid - (m.recv || 0) + m.debts + m.loan);
+    const k = n => money(n).replace(/,000$/, 'k');
+    return `<div class="section-label"><h2>Wallet</h2><small>GAME MONEY ONLY</small></div>
+      <section class="wallet-summary"><div class="sumhead"><h2>Available to spend</h2><span class="label">LIQUID</span></div><div class="liquid num">${money(m.liquid)}</div>
+        <div class="composition" aria-hidden="true"><span style="width:${pc('cash')}%"></span><span style="width:${pc('mmg')}%"></span><span style="width:${pc('bank')}%"></span></div>
+        <div class="splits"><div class="split"><small>💵 Cash</small><b>${k(m.cash)}</b></div><div class="split"><small>📱 MMG</small><b>${k(m.mmg)}</b></div><div class="split"><small>🏦 Bank</small><b>${k(m.bank)}</b></div></div></section>
+      <div class="wallet-actions"><button class="btn" data-sheet="move"><span class="action-icon">↔</span>Move money</button><button class="btn gold" data-sheet="send"><span class="action-icon">↗</span>Send MMG</button><button class="btn" data-sheet="loan"><span class="action-icon">🏦</span>Loans</button></div>
+      ${m.debts ? `<button class="btn red wide" data-paydebt>Pay debts · ${money(m.debts)}</button>` : ''}
+      <section class="breakdown"><div><small>Property &amp; vehicle</small><b class="num">${money(assets)}</b></div><div class="debt"><small>Debts &amp; loans</small><b class="num">${money(m.debts + m.loan)}</b></div>${m.recv ? `<div class="recv"><small>Owed to you</small><b class="num">${money(m.recv)}</b></div><div><small>Net worth</small><b class="num">${money(m.nw)}</b></div>` : ''}<p>Net worth = money + property + vehicle + money owed to you − debts. Property is not cash: borrow against it on Loans.</p></section>
+      <div class="section-label"><h2>Transactions</h2><small>LATEST FIRST</small></div>
+      ${led.length ? `<ul class="ledger">${led.map(l => `<li class="${l.amt > 0 ? 'in' : 'out'}"><span class="txic" aria-hidden="true">${l.amt > 0 ? '↙' : '↗'}</span><span class="lw"><strong>${esc(l.what)}</strong><small>${esc(l.acct.toUpperCase())}${l.cp ? ' · ' + esc(l.cp) : ''}</small></span><b class="num">${l.amt > 0 ? '+' : '−'}${money(Math.abs(l.amt))}</b></li>`).join('')}</ul>` : '<p class="muted">No transactions yet.</p>'}
+      <p class="footnote">All money in Big Hustle is fake. Not legal tender, not even in Stabroek.</p>`;
   }
   function empireTab() {
     const m = view.me, v = view;
@@ -283,23 +293,37 @@ const Phone = (() => {
     if (html && k[0] === 't') { const t = v.tk.find(x => 't' + x.id === k); if (t && t.kind === 'power') { AU.sfx('fanfare'); buzz([80, 40, 80, 40, 200]); } else if (t && t.kind === 'charge') { AU.sfx('buzz'); buzz(150); } else AU.sfx('good'); }
   }
   function decHTML(d) {
-    const cls = { police: 'police', call: 'call', jail: 'jail', buy: 'buy', gra: 'gra' }[d.kind] || '';
-    const head = d.kind === 'call' ? `<div class="caller"><div class="cav">${d.ic || '📞'}</div><small>INCOMING CALL</small><b>${esc(d.who || 'Unknown')}</b></div>` : `<div class="dic">${d.ic || (d.kind === 'buy' ? '🏷️' : d.kind === 'upgrade' ? '🏗️' : d.kind === 'jail' ? '🚔' : '🤔')}</div>`;
-    return `<div class="dec ${cls}">${head}<h2>${esc(d.title)}</h2><p>${esc(d.text || '')}</p><div class="dopts">${d.opts.map(o => `<button class="btn ${o.dis ? 'dis' : ''} ${o.id === 'pass' || o.id === 'skip' || o.id === 'wait' ? '' : 'gold'}" data-dec="${o.id}" data-did="${d.id}" ${o.dis ? 'disabled' : ''}>${esc(o.l)}${o.sub ? `<small>${esc(o.sub)}${o.dis ? ' · not enough' : ''}</small>` : ''}</button>`).join('')}</div><div class="tbar"><i class="dbar" data-dl="${d.dl}"></i></div><p class="muted small">If time runs out: ${esc((d.opts.find(o => o.id === d.def) || {}).l || 'safe default')}</p></div>`;
+    const cls = { police: 'police', call: 'call', jail: 'jail', buy: 'buy', upgrade: 'buy', gra: 'gra' }[d.kind] || '';
+    const ghost = id => ['pass', 'skip', 'wait'].includes(id);
+    const btn = o => o.dis
+      ? `<button class="btn dis locked" disabled data-dec="${o.id}" data-did="${d.id}"><span class="lock" aria-hidden="true">🔒</span><span>${esc(o.l)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`
+      : `<button class="btn ${ghost(o.id) ? 'ghost' : 'gold'} ${o.id === 'loan' ? 'borrow' : ''}" data-dec="${o.id}" data-did="${d.id}"><span>${esc(o.l)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>${ghost(o.id) ? '' : '<span class="chev" aria-hidden="true">›</span>'}</button>`;
+    let head;
+    const b = d.prop && BOARD.find(x => x.id === d.prop), m = view.me;
+    if ((d.kind === 'buy' || d.kind === 'upgrade') && b) {
+      const dist = b.d && DISTRICTS[b.d], pr = view.pub.props[b.id];
+      const cost = d.kind === 'buy' ? b.price : (d.cost || 0);
+      const short = Math.max(0, cost - m.liquid);
+      head = `<div class="sale-art" style="--dc:${dist ? dist.col : '#7bc950'}"><div><span class="sale-title">${d.kind === 'buy' ? 'Property for sale' : `Upgrade · ${LEVELS[pr ? pr.lvl : 0]} → ${LEVELS[Math.min(5, (pr ? pr.lvl : 0) + 1)]}`}</span><h1>${esc(b.name)}</h1><span class="district">${dist ? esc(dist.name) : ''}</span></div></div>
+        <div class="sale-cost"><div><span class="small">${d.kind === 'buy' ? 'Asking price' : 'Upgrade cost'}</span><strong class="num">${money(cost)}</strong></div><div class="available"><span class="small">Available funds</span><b class="num">${money(m.liquid)}</b>${short ? `<span class="shortfall">Short ${money(short)}</span>` : '<span class="enough">Enough ✓</span>'}</div></div>`;
+    } else if (d.kind === 'call') head = `<div class="caller"><div class="cav">${d.ic || '📞'}</div><small>INCOMING CALL</small><b>${esc(d.who || 'Unknown')}</b></div><h2>${esc(d.title)}</h2><p>${esc(d.text || '')}</p>`;
+    else head = `<div class="dhead"><span class="dic">${d.ic || (d.kind === 'jail' ? '🚔' : '🤔')}</span><h2>${esc(d.title)}</h2></div><p>${esc(d.text || '')}</p>`;
+    const defL = (d.opts.find(o => o.id === d.def && !o.dis) || d.opts.filter(o => !o.dis).slice(-1)[0] || {}).l || 'safe default';
+    return `<section class="dec ${cls}" role="dialog" aria-modal="true"><div class="drag" aria-hidden="true"></div>${head}<div class="dopts">${d.opts.map(btn).join('')}</div><div class="deadline"><div class="tbar"><i class="dbar" data-dl="${d.dl}" data-tot="${d.ms || 20000}"></i></div><b class="dleft" data-dl="${d.dl}"></b></div><p class="fallback">Time runs out → ${esc(defL)}</p></section>`;
   }
   function groupHTML(g) {
     const m = view.me;
     if (g.kind === 'auction') {
       const b = BOARD.find(x => x.id === g.prop), L = pl(g.leader), need = g.bid ? g.bid + 5000 : g.min;
       const steps = g.bid ? [5000, 25000, 100000].map(s => g.bid + s) : [g.min, g.min + 25000, g.min + 100000];
-      return `<div class="dec auction"><div class="dic">🔨</div><small>AUCTION</small><h2>${esc(b.name)}</h2><p>List price ${money(b.price)}</p><div class="abid">${g.bid ? money(g.bid) : 'No bids yet'}</div><p>${L ? (g.leader === m.pid ? '<b class="good">You\'re winning!</b>' : `Leading: <b style="color:${L.col}">${esc(L.name)}</b>`) : `Opening bid ${money(g.min)}`}</p>
+      return `<div class="dec auction"><div class="drag"></div><div class="dic">🔨</div><small>AUCTION</small><h2>${esc(b.name)}</h2><p>List price ${money(b.price)}</p><div class="abid">${g.bid ? money(g.bid) : 'No bids yet'}</div><p>${L ? (g.leader === m.pid ? '<b class="good">You\'re winning!</b>' : `Leading: <b style="color:${L.col}">${esc(L.name)}</b>`) : `Opening bid ${money(g.min)}`}</p>
         ${steps.some(a => a <= m.liquid) ? `<div class="dopts three">${steps.filter(a => a <= m.liquid).map(a => `<button class="btn gold" data-bid="${a}">${money(a)}</button>`).join('')}</div><p class="muted small">You have ${money(m.liquid)} in cash, MMG and bank.</p>` : `<p class="cant">You have ${money(m.liquid)}, and the next bid is ${money(need)}. You can't bid on this one.</p>`}
         ${g.leader === m.pid ? '' : '<button class="btn" data-nobid>Not bidding, hide this</button>'}<div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="12000"></i></div></div>`;
     }
-    if (g.kind === 'vote') return `<div class="dec vote"><div class="dic">🏛️</div><small>PARLIAMENT</small><h2>Budget vote</h2><p>Majority wins. A tie means nothing passes.</p><div class="dopts">${BUDGET.map(b => `<button class="btn ${g.mine === b.id ? 'gold' : ''}" data-vote="${b.id}">${esc(b.l)}<small>${esc(b.x)}</small></button>`).join('')}</div><p class="muted small">${g.n} voted${g.mine ? ' · you can change your vote' : ''}</p><div class="tbar"><i class="dbar" data-dl="${g.dl}"></i></div></div>`;
+    if (g.kind === 'vote') return `<div class="dec vote"><div class="drag"></div><div class="dic">🏛️</div><small>PARLIAMENT</small><h2>Budget vote</h2><p>Majority wins. A tie means nothing passes.</p><div class="dopts">${BUDGET.map(b => `<button class="btn ${g.mine === b.id ? 'gold' : ''}" data-vote="${b.id}">${esc(b.l)}<small>${esc(b.x)}</small></button>`).join('')}</div><p class="muted small">${g.n} voted${g.mine ? ' · you can change your vote' : ''}</p><div class="tbar"><i class="dbar" data-dl="${g.dl}"></i></div></div>`;
     const p = pl(g.pid);
-    if (g.pid === m.pid) return `<div class="dec chal"><div class="dic">🎤</div><small>SEAWALL CHALLENGE</small><h2>${g.stage === 'perform' ? 'You\'re on! Perform now:' : 'The room is voting…'}</h2><p class="chtext">${esc(g.ch)}</p>${g.stage === 'perform' ? '<button class="btn gold big" data-cdone>I\'m done ▸</button>' : '<p>Fingers crossed. 4 Grangers if they say yes.</p>'}<div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="30000"></i></div></div>`;
-    return `<div class="dec chal"><div class="dic">🎤</div><small>SEAWALL CHALLENGE</small><h2>${esc(p ? p.name : '')} is performing</h2><p class="chtext">${esc(g.ch)}</p>${g.stage === 'vote' ? `<div class="dopts two"><button class="btn ${g.mine === 'yes' ? 'gold' : ''}" data-vote="yes">👍 YES</button><button class="btn ${g.mine === 'no' ? 'red' : ''}" data-vote="no">👎 NO</button></div>` : '<p>Watch them. You\'ll vote in a moment.</p>'}<div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="${g.stage === 'vote' ? 15000 : 30000}"></i></div></div>`;
+    if (g.pid === m.pid) return `<div class="dec chal"><div class="drag"></div><div class="dic">🎤</div><small>SEAWALL CHALLENGE</small><h2>${g.stage === 'perform' ? 'You\'re on! Perform now:' : 'The room is voting…'}</h2><p class="chtext">${esc(g.ch)}</p>${g.stage === 'perform' ? '<button class="btn gold big" data-cdone>I\'m done ▸</button>' : '<p>Fingers crossed. 4 Grangers if they say yes.</p>'}<div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="30000"></i></div></div>`;
+    return `<div class="dec chal"><div class="drag"></div><div class="dic">🎤</div><small>SEAWALL CHALLENGE</small><h2>${esc(p ? p.name : '')} is performing</h2><p class="chtext">${esc(g.ch)}</p>${g.stage === 'vote' ? `<div class="dopts two"><button class="btn ${g.mine === 'yes' ? 'gold' : ''}" data-vote="yes">👍 YES</button><button class="btn ${g.mine === 'no' ? 'red' : ''}" data-vote="no">👎 NO</button></div>` : '<p>Watch them. You\'ll vote in a moment.</p>'}<div class="tbar"><i class="dbar" data-dl="${g.dl}" data-tot="${g.stage === 'vote' ? 15000 : 30000}"></i></div></div>`;
   }
   function sideHTML(s) {
     const others = view.pub.players.filter(p => p.pid !== view.me.pid);
@@ -385,6 +409,7 @@ const Phone = (() => {
   function timers() {
     if (!view) return;
     $$('.dbar').forEach(b => { const dl = +b.dataset.dl, tot = +(b.dataset.tot || 20000); b.style.width = Math.min(100, left(dl) / tot * 100) + '%'; });
+    $$('.dleft').forEach(b => { b.textContent = Math.ceil(left(+b.dataset.dl) / 1000) + 's LEFT'; });
     const rb = $('#rollbar'); if (rb && view.roll) rb.style.width = Math.min(100, left(view.roll.dl) / 30000 * 100) + '%';
     const pm = $('#pmain');
     if (pm && tab === 'news' && pm.scrollTop < 30 && newsHold) { newsHold = 0; const p = $('#newpill'); if (p) p.classList.remove('show'); parts.feed.forEach(f => newsSeen.add(f.fid)); badges(); }

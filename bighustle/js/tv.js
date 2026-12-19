@@ -226,49 +226,36 @@ const TV = (() => {
   function runIntro() { $$('.intro .ifr').forEach((f, i) => setTimeout(() => f.classList.add('on'), i * 2100)); AU.sfx('whoosh'); setTimeout(() => AU.sfx2('siren'), 2200); setTimeout(() => { AU.sfx2('trombone'); }, 6300); setTimeout(() => AU.sfx2('generator'), 7300); setTimeout(() => { AU.sfx('boom'); FX.confetti(200); }, 8500); setTimeout(() => VOICE.say('Everybody reach? Good. Friendship ends when rent due.'), 8600); }
   function fireworks() { let n = 0; const t = setInterval(() => { FX.confetti(90, [Math.random() * .8 + .1, Math.random() * .4 + .3]); AU.sfx('boom'); if (++n > 6) clearInterval(t); }, 700); }
 
-  /* ---------- layout ---------- */
+  /* ---------- layout (v1.2: 8x8 board around a Guyana map, roster + action panel on the right) ---------- */
+  // board index → grid cell: 0-7 bottom row left→right, 8-13 right column bottom→top, 14-21 top row right→left, 22-27 left column top→bottom
+  function cell(i) {
+    if (i <= 7) return { c: i + 1, r: 8 };
+    if (i <= 13) return { c: 8, r: 7 - (i - 8) };
+    if (i <= 21) return { c: 8 - (i - 14), r: 1 };
+    return { c: 1, r: 2 + (i - 22) };
+  }
+  const STOP_CLS = { payday: 'event', card: 'event', gpl: 'utility', gra: 'utility', jail: 'police', police: 'police', gojail: 'police', carlot: 'event', party: 'event', airport: 'event', parliament: 'event' };
+  const SHORT = { 'Police Want To See You': 'Police Want You', 'Robb St Car Lot': 'Robb St Car Lot', 'South Ruimveldt': 'S. Ruimveldt' };
   function shell() {
-    app().innerHTML = `<div class="tv">
-      <header class="tvtop"><div class="tlogo">${logo('sm')}</div><div class="tdate" id="tdate"></div><div class="tnet" id="tnet"></div><div class="tjoin" id="tjoin"></div></header>
-      <main class="tvmain"><div class="boardwrap"><div class="board" id="board">${boardSvg()}<div id="pieces"></div><div class="center" id="center"></div></div></div>
-        <aside class="side" id="side"></aside></main>
+    app().innerHTML = `<div class="tv"><div class="garland" aria-hidden="true"></div>
+      <header class="tvhead"><div class="brand">BIG HUSTLE<span>Christmas Bacchanal</span></div><div class="tvturn" id="tvturn"></div>
+        <div class="tclock"><div class="date" id="tdate"></div><div class="time"><b id="clock"></b><small id="clocklbl">Seconds</small></div></div></header>
+      <main class="tvmain"><section class="boardframe"><div class="board" id="board">
+          <div class="map-scene" aria-hidden="true"><div class="map-title">GUYANA<small>Christmas in the 592</small></div><div class="map-caption">STYLIZED GAME MAP · SATIRE</div></div>
+          <div id="stops"></div><div id="pieces"></div><div class="center" id="center"></div></div></section>
+        <aside class="side"><section class="sheet-tv roster" id="side"></section><section class="sheet-tv decision" id="action"></section>
+          <div class="tjoin" id="tjoin"></div></aside></main>
       <footer class="tvfoot"><div class="ticker" id="ticker"></div><div class="ctl" id="ctl"></div></footer>
       <div id="dice"></div><div id="overlay"></div><div id="tvtoast"></div></div>`;
     render(true);
   }
-  function boardSvg() {
-    const pts = BOARD.map(b => `${b.x},${b.y}`).join(' ');
-    const deco = [[330, 330, '🌴'], [1250, 360, '🌴'], [420, 640, '🏚️'], [1200, 620, '🌴'], [300, 520, '🌴'], [1320, 480, '🏠'], [520, 300, '🥥'], [1100, 300, '🌺']];
-    return `<svg class="map" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-      <defs><linearGradient id="seaG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0c3b5e"/><stop offset="1" stop-color="#145a6e"/></linearGradient>
-      <radialGradient id="landG" cx=".5" cy=".55" r=".7"><stop offset="0" stop-color="#2f7a3f"/><stop offset="1" stop-color="#174a26"/></radialGradient></defs>
-      <rect width="1600" height="900" fill="url(#seaG)"/>
-      <path d="M0 60 Q 200 30 400 55 T 800 45 T 1200 60 T 1600 40 V 900 H 0 Z" fill="url(#landG)"/>
-      <path d="M0 60 Q 200 30 400 55 T 800 45 T 1200 60 T 1600 40" fill="none" stroke="#8fd3c7" stroke-width="6" opacity=".5"/>
-      <path d="M1560 40 C 1540 300 1590 600 1550 900" fill="none" stroke="#4a8fb0" stroke-width="26" opacity=".6"/>
-      <text x="800" y="32" text-anchor="middle" class="seal">ATLANTIC OCEAN · SEAWALL</text>
-      ${deco.map(([x, y, e]) => `<text x="${x}" y="${y}" font-size="54" opacity=".75">${e}</text>`).join('')}
-      <polygon points="${pts}" fill="none" stroke="#2b2b2b" stroke-width="44" stroke-linejoin="round"/>
-      <polygon points="${pts}" fill="none" stroke="#3a3a3a" stroke-width="36" stroke-linejoin="round"/>
-      <polygon points="${pts}" fill="none" stroke="#f5d375" stroke-width="3" stroke-dasharray="18 16" stroke-linejoin="round" opacity=".8"/>
-      <polygon class="xlights" points="${pts}" fill="none" stroke="#ff4d5a" stroke-width="9" stroke-dasharray="1 40" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -26)"/>
-      <polygon class="xlights b" points="${pts}" fill="none" stroke="#ffd34d" stroke-width="9" stroke-dasharray="1 40" stroke-dashoffset="20" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -26)"/>
-      <g id="nodes">${BOARD.map((b, i) => nodeSvg(b, i)).join('')}</g>
-    </svg>`;
-  }
-  function nodeSvg(b, i) {
-    const pr = game.S.props[b.id], owner = pr && game.S.players[pr.owner];
-    const W = b.type === 'prop' ? 108 : 98, H = 70;
-    const d = b.d && DISTRICTS[b.d];
-    const ic = b.type === 'prop' ? (pr ? LEVEL_IC[pr.lvl] : (b.d === 'oil' ? '🛢️' : b.d === 'farm' ? '🐄' : '🏷️')) : b.ic;
-    const label = b.name.length > 14 ? b.name.replace('Police Want To See You', 'Police Want You').replace('Robb St Car Lot', 'Car Lot').replace('South Ruimveldt', 'S. Ruimveldt').replace('Stabroek Market', 'Stabroek') : b.name;
-    return `<g class="node n-${b.type} ${owner ? 'owned' : ''}" data-i="${i}" transform="translate(${b.x - W / 2} ${b.y - H / 2})">
-      <rect width="${W}" height="${H}" rx="14" fill="${b.type === 'prop' ? '#fffaf0' : '#123826'}" stroke="${owner ? owner.col : '#0a0a0a'}" stroke-width="${owner ? 9 : 4}"/>
-      ${d ? `<rect x="4" y="4" width="${W - 8}" height="13" rx="6" fill="${d.col}"/>` : ''}
-      <text x="${W / 2}" y="${d ? 44 : 40}" text-anchor="middle" font-size="26">${ic}</text>
-      <text x="${W / 2}" y="${H + 21}" text-anchor="middle" class="nlab">${esc(label)}</text>
-      ${b.type === 'prop' ? `<text x="${W / 2}" y="${H - 7}" text-anchor="middle" class="nprice">${pr ? (owner ? esc(owner.name.slice(0, 9)) : '') : money(b.price).replace(',000', 'k')}</text>` : `<text x="${W / 2}" y="${H - 8}" text-anchor="middle" class="nsub">${esc((b.sub || '').slice(0, 14))}</text>`}
-    </g>`;
+  function stopHTML(b, i, activeI) {
+    const pr = game.S.props[b.id], owner = pr && game.S.players[pr.owner], { c, r } = cell(i);
+    const d = b.d && DISTRICTS[b.d], prop = b.type === 'prop';
+    const label = SHORT[b.name] || b.name;
+    const sub = prop ? (owner ? `<span class="owner" style="--o:${owner.col}">${LEVEL_IC[pr.lvl]} ${esc(owner.name.slice(0, 10))}</span>` : `<span class="price">${money(b.price).replace(',000,000', 'M').replace(',000', 'k').replace('G$1,600k', 'G$1.6M')}</span>`) : `<span class="price">${esc(b.sub || (b.type === 'card' ? 'Draw a card' : ''))}</span>`;
+    return `<div class="stop ${prop ? 'sprop' : 'special ' + (STOP_CLS[b.type] || 'event')} ${owner ? 'owned' : ''} ${i === activeI ? 'active' : ''}" data-i="${i}" style="--c:${c};--r:${r};--district:${d ? d.col : ''};${owner ? `--own:${owner.col}` : ''}">
+      <div class="stop-inner">${prop ? '' : `<div class="stop-icon" aria-hidden="true">${b.ic}</div>`}<b>${esc(label)}</b>${sub}</div></div>`;
   }
   function placePieces(hop, hopPid) {
     const el = $('#pieces'); if (!el) return;
@@ -278,10 +265,11 @@ const TV = (() => {
     for (const p of ps) {
       let pc = el.querySelector(`.pc[data-pid="${CSS.escape(p.pid)}"]`);
       if (!pc) { pc = document.createElement('div'); pc.className = 'pc'; pc.dataset.pid = p.pid; pc.innerHTML = pieceSvg(p.tok, p.col) + `<span class="pcn" style="--c:${p.col}">${esc(p.name)}</span>`; el.append(pc); }
-      const i = disp[p.pid] ?? p.pos, b = BOARD[i], grp = at[i], k = grp.indexOf(p), n = grp.length;
-      const ox = (k - (n - 1) / 2) * (n > 3 ? 34 : 46), oy = n > 3 ? (k % 2) * 26 - 12 : 0;
-      pc.style.left = ((b.x + ox) / 16) + '%'; pc.style.top = ((b.y - 30 + oy) / 9) + '%';
-      pc.classList.toggle('turn', game.S.step && game.S.step.pid === p.pid);
+      const i = disp[p.pid] ?? p.pos, { c, r } = cell(i), grp = at[i], k = grp.indexOf(p), n = grp.length;
+      // pieces sit on the tile's top-right corner (like the mockup) so the stop name stays readable; extras fan out to the left
+      const ox = -k * (n > 4 ? 2.1 : 2.8), oy = n > 4 && k % 2 ? 3.2 : 0;
+      pc.style.left = ((c - .14) / 8 * 100 + ox) + '%'; pc.style.top = ((r - .86) / 8 * 100 + oy) + '%';
+      pc.classList.toggle('turn', !!(game.S.step && game.S.step.pid === p.pid));
       pc.classList.toggle('jailed', !!p.jail);
       if (hop && p.pid === hopPid) { pc.classList.remove('hop'); void pc.offsetWidth; pc.classList.add('hop'); }
     }
@@ -289,18 +277,22 @@ const TV = (() => {
   }
 
   /* ---------- render ---------- */
-  let lastNodesKey = '';
+  let lastStopsKey = '';
   function render() {
     if (!game) return;
-    const S = game.S;
-    document.body.classList.toggle('lobby', S.phase === 'lobby');
-    const nk = JSON.stringify(S.props) + S.order.map(p => S.players[p].col + S.players[p].name).join();
-    if (nk !== lastNodesKey) { lastNodesKey = nk; const g = $('#nodes'); if (g) g.innerHTML = BOARD.map((b, i) => nodeSvg(b, i)).join(''); }
+    const S = game.S, P = S.players, st = S.step;
+    document.body.classList.toggle('lobby', S.phase === 'lobby'); document.body.classList.toggle('over', S.phase === 'over');
+    const tp = st && st.pid && P[st.pid];
+    const activeI = tp ? (disp[tp.pid] ?? tp.pos) : -1;
+    const sk = JSON.stringify(S.props) + S.order.map(p => P[p].col + P[p].name).join() + '|' + activeI;
+    if (sk !== lastStopsKey) { lastStopsKey = sk; const g = $('#stops'); if (g) g.innerHTML = BOARD.map((b, i) => stopHTML(b, i, activeI)).join(''); }
     placePieces();
-    $('#tdate').innerHTML = S.phase === 'play' ? `<b>${esc(game.dateOf(S.round))}</b><small>Round ${S.round} of ${S.maxR}</small>` : S.phase === 'over' ? '<b>Old Year\'s Night</b>' : '<b>December 2026</b><small>Christmas edition</small>';
-    $('#tjoin').innerHTML = `<div class="qr">${qrSvg(joinUrl(code))}</div><div><small>Join on your phone</small><b>${esc(code)}</b></div>`;
-    $('#center').innerHTML = centerHTML(); $('#center').classList.toggle('full', S.phase === 'over');
+    $('#tdate').innerHTML = S.phase === 'play' ? `<b>${esc(game.dateOf(S.round))}</b><small>Round ${S.round} of ${S.maxR}</small>` : S.phase === 'over' ? '<b>Old Year\'s Night</b><small>Final results</small>' : '<b>December 2026</b><small>Christmas edition</small>';
+    $('#tvturn').innerHTML = S.phase === 'play' && tp ? `<span class="ttok" style="--c:${tp.col}">${tokenSvg(tp.tok)}</span><div><small>ON TURN</small><b style="color:${tp.col}">${esc(tp.name)}</b></div>` : S.phase === 'lobby' ? `<div><small>ROOM CODE</small><b class="tcode">${esc(code)}</b></div>` : S.phase === 'play' ? `<div><small>${S.paused ? 'PAUSED' : 'NEXT UP'}</small><b>${S.paused ? 'Press P' : 'Get ready…'}</b></div>` : '';
+    $('#tjoin').innerHTML = `<div class="qr">${qrSvg(joinUrl(code))}</div><div class="tjtext"><small>Join or rejoin</small><b>${esc(code)}</b><span id="tnet"></span></div>`;
+    $('#center').innerHTML = centerHTML(); $('#center').className = 'center ' + (S.phase === 'play' ? '' : 'full');
     $('#side').innerHTML = sideHTML();
+    $('#action').innerHTML = actionHTML(); $('#action').className = 'sheet-tv decision ' + actionKind();
     $('#ticker').innerHTML = tickerHTML();
     $('#ctl').innerHTML = ctlHTML();
     renderNet(); renderClock();
@@ -311,68 +303,81 @@ const TV = (() => {
     const el = $('#tnet'); if (!el || !game) return;
     const on = game.S.order.filter(p => { const x = game.S.players[p]; return !x.gone && x.seen && now() - x.seen < 20000; }).length;
     const ok = netStatus === 'ready';
-    el.innerHTML = `<span class="ndot ${ok ? 'ok' : 'bad'}"></span>${ok ? `Room open · ${on} phone${on === 1 ? '' : 's'} connected` : ({ starting: 'Opening the room…', reconnecting: 'Internet trouble. Retrying…', offline: 'No internet on this laptop!' }[netStatus] || 'Connecting…')}`;
+    el.innerHTML = `<span class="ndot ${ok ? 'ok' : 'bad'}"></span>${ok ? `${on} phone${on === 1 ? '' : 's'} online` : ({ starting: 'Opening the room…', reconnecting: 'Internet trouble. Retrying…', offline: 'No internet on this laptop!' }[netStatus] || 'Connecting…')}`;
+  }
+  function timer() {
+    const S = game.S, st = S.step;
+    if (S.group) return { dl: S.group.dl, tot: S.group.kind === 'auction' ? 12000 : S.group.kind === 'vote' ? 20000 : S.group.stage === 'perform' ? 30000 : 15000 };
+    if (st && st.dec) return { dl: st.dec.dl, tot: st.dec.ms || 20000 };
+    if (st && st.stage === 'roll') return { dl: st.dl, tot: 30000 };
+    return { dl: 0, tot: 1 };
   }
   function renderClock() {
-    const S = game.S, st = S.step; const el = $('#clock'); if (!el) return;
-    let dl = 0, tot = 20000;
-    if (S.group) { dl = S.group.dl; tot = S.group.kind === 'auction' ? 12000 : 20000; }
-    else if (st && st.dec) dl = st.dec.dl; else if (st && st.stage === 'roll') { dl = st.dl; tot = 30000; }
-    const left = Math.max(0, dl - now());
-    el.textContent = S.paused ? '⏸' : dl ? Math.ceil(left / 1000) : '';
-    el.classList.toggle('low', left < 5000 && left > 0);
+    const el = $('#clock'); if (!el) return;
+    const S = game.S, { dl, tot } = timer(), left = Math.max(0, dl - now());
+    el.textContent = S.paused ? '⏸' : dl ? Math.ceil(left / 1000) : (S.phase === 'play' ? '–' : '');
+    el.parentElement.classList.toggle('low', left < 5000 && left > 0);
+    const lbl = $('#clocklbl'); if (lbl) lbl.textContent = S.paused ? 'Paused' : dl ? 'Seconds left' : S.phase === 'lobby' ? 'Lobby' : 'Timer';
+    const bar = $('#abar'); if (bar) bar.style.width = (dl ? Math.min(100, left / tot * 100) : 0) + '%';
+    const al = $('#aleft'); if (al) al.textContent = dl ? `${Math.ceil(left / 1000)}s LEFT` : '';
+  }
+  function actionKind() { const S = game.S, g = S.group, st = S.step; return S.phase !== 'play' ? 'k-' + S.phase : g ? 'k-' + g.kind : st && st.dec ? 'k-dec' : st && st.stage === 'roll' ? 'k-roll' : 'k-log'; }
+  const timerRow = label => `<div class="progress"><span id="abar"></span></div><div class="timerlabel"><span>${label}</span><span id="aleft"></span></div>`;
+  function actionHTML() {
+    const S = game.S, P = S.players, st = S.step, g = S.group, tp = st && st.pid && P[st.pid];
+    if (S.phase === 'lobby') return `<div class="kicker">HOW TO PLAY</div><ol class="howp"><li><b>Roll</b> on your phone when it's your turn.</li><li><b>Buy</b> property, upgrade it, collect rent.</li><li>Pass <b>PAYDAY</b> for G$100,000.</li><li>Dodge <b>GPL</b>, <b>GRA</b> and police on <b>Heroes Highway</b>.</li><li>Your item has a <b>secret</b> power.</li><li>Your money is private. Richest on <b>Old Year's Night</b> wins.</li></ol>`;
+    if (S.phase === 'over') return `<div class="kicker">GAME OVER</div><h2>Happy Old Year!</h2><p>Results are on the board. Press <b>New game</b> to play again.</p>`;
+    if (g && g.kind === 'auction') {
+      const b = BOARD.find(x => x.id === g.prop), L = g.leader && P[g.leader];
+      return `<div class="kicker">🔨 AUCTION</div><h2>${esc(b.name)}</h2><div class="ask num">${g.bid ? money(g.bid) : 'Opening ' + money(g.min)}</div><p>${L ? `Leading: <b style="color:${L.col}">${esc(L.name)}</b>` : 'Everybody bid on your phone!'}</p><div class="bidlog">${g.bids.slice(-3).reverse().map(([p, a]) => `<span style="--c:${P[p].col}">${esc(P[p].name)} ${money(a)}</span>`).join('')}</div>${timerRow('BIDDING')}`;
+    }
+    if (g && g.kind === 'vote') {
+      const n = Object.keys(g.votes).length, tot = S.order.filter(p => !P[p].gone).length;
+      return `<div class="kicker">🏛️ PARLIAMENT · BUDGET VOTE</div><h2>Vote on your phone</h2><div class="vopts">${BUDGET.map(b => `<div><b>${esc(b.l)}</b><small>${esc(b.x)}</small></div>`).join('')}</div><p>${n} of ${tot} voted · a tie means nothing passes</p>${timerRow('VOTING')}`;
+    }
+    if (g && g.kind === 'challenge') {
+      const p = P[g.pid];
+      return `<div class="kicker">🎤 SEAWALL CHALLENGE · ${g.stage === 'perform' ? 'PERFORMING' : 'ROOM VOTES'}</div><h2 style="color:${p.col}">${esc(p.name)}</h2><p class="cch">${esc(g.ch)}</p><p>${g.stage === 'perform' ? 'Go! Everybody else, watch and judge.' : `Vote YES or NO on your phone · ${Object.keys(g.votes).length} voted`}</p>${g.stage === 'perform' ? '<button class="btn" data-act="cdone">Done performing ▸</button>' : ''}${timerRow(g.stage === 'perform' ? 'PERFORMING' : 'VOTING')}`;
+    }
+    if (st && st.dec && tp) {
+      const d = st.dec, b = d.data && d.data.prop && BOARD.find(x => x.id === d.data.prop);
+      if (d.kind === 'buy' && b) return `<div class="kicker">PROPERTY FOR SALE</div><h2>${esc(b.name)}</h2><div class="ask num">${money(b.price)}</div><p>${esc(tp.name)} is deciding on their phone.</p>${timerRow('DECISION')}`;
+      return `<div class="kicker">${esc(d.ic || '🤔')} ${esc(tp.name)} IS DECIDING</div>${d.who ? `<p class="cwho">📞 ${esc(d.who)}</p>` : ''}<h2>${esc(d.title)}</h2><p>${esc(d.text || '')}</p><div class="copts">${d.opts.map(o => `<span class="${o.dis ? 'dis' : ''}">${o.dis ? '🔒 ' : ''}${esc(o.l)}</span>`).join('')}</div>${timerRow('DECISION')}`;
+    }
+    if (st && st.stage === 'roll' && tp) return `<div class="kicker">📱 YOUR MOVE</div><h2><span style="color:${tp.col}">${esc(tp.name)}</span>, roll on your phone!</h2><p>${tp.jail ? 'In Brickdam Lockup' : `On ${esc(BOARD[tp.pos].name)}`}</p>${timerRow('ROLL')}`;
+    const l = S.log.slice(-1)[0];
+    return `<div class="kicker">${S.paused ? '⏸ PAUSED' : 'ON THE BOARD'}</div><p class="big">${l ? esc(l.text) : 'Here we go…'}</p>`;
   }
   function centerHTML() {
-    const S = game.S, P = S.players, st = S.step, g = S.group;
+    const S = game.S, P = S.players;
     if (S.phase === 'lobby') {
       const ps = S.order.filter(p => !P[p].gone).map(p => P[p]);
-      return `<div class="lobby">${logo('mid')}<p class="ltag">Everybody rich pon Facebook. Nobody got change for a Granger.</p>
+      return `<div class="lobby"><p class="ltag">Everybody rich pon Facebook. Nobody got change for a Granger.</p>
         <div class="ljoin"><div class="qr big">${qrSvg(joinUrl(code))}</div><div class="lsteps"><p>Scan with your phone camera, or go to</p><p class="url">${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</p><p>and enter code <b class="code">${esc(code)}</b></p><p class="muted">Pick a name and a ridiculous Guyanese item. 2 to 10 players.</p></div></div>
         <div class="lplayers">${ps.length ? ps.map(p => `<div class="lp" style="--c:${p.col}">${tokenSvg(p.tok)}<b>${esc(p.name)}</b><small>${esc(tokName(p.tok))}</small></div>`).join('') : '<p class="muted">Waiting for players…</p>'}</div>
         <div class="lstart"><div class="mins">${[45, 60, 90].map(m => `<button class="btn ${S.minutes === m ? 'gold' : ''}" data-min="${m}">${m} min</button>`).join('')}</div>
         <button class="btn gold big" data-act="start" ${ps.length < 2 ? 'disabled' : ''}>${ps.length < 2 ? 'Need 2+ players' : `Start with ${ps.length} players ▸`}</button></div></div>`;
     }
     if (S.phase === 'over') return finaleHTML();
-    const tp = st && st.pid && P[st.pid];
-    const head = tp ? `<div class="turnhead" style="--c:${tp.col}">${tokenSvg(tp.tok)}<div><small>${st.stage === 'roll' ? 'Your roll' : 'Turn'}</small><b>${esc(tp.name)}</b></div><div class="clock" id="clock"></div></div>` : `<div class="turnhead"><div><b>${S.paused ? 'Paused' : 'Get ready…'}</b></div><div class="clock" id="clock"></div></div>`;
-    let body = '';
-    if (g && g.kind === 'auction') {
-      const b = BOARD.find(x => x.id === g.prop), L = g.leader && P[g.leader];
-      body = `<div class="cbox auction"><div class="ctag">🔨 AUCTION</div><div class="ctitle">${esc(b.name)}</div><div class="cbig">${g.bid ? money(g.bid) : 'Opening ' + money(g.min)}</div><div class="csub">${L ? `Leading: <b style="color:${L.col}">${esc(L.name)}</b>` : 'Bid on your phone!'}</div><div class="bidlog">${g.bids.slice(-4).reverse().map(([p, a]) => `<span style="--c:${P[p].col}">${esc(P[p].name)} ${money(a)}</span>`).join('')}</div></div>`;
-    } else if (g && g.kind === 'vote') {
-      const n = Object.keys(g.votes).length, tot = S.order.filter(p => !P[p].gone).length;
-      body = `<div class="cbox vote"><div class="ctag">🏛️ PARLIAMENT · BUDGET VOTE</div><div class="ctitle">Vote on your phone</div><div class="vopts">${BUDGET.map(b => `<div><b>${esc(b.l)}</b><small>${esc(b.x)}</small></div>`).join('')}</div><div class="csub">${n} of ${tot} voted · ties mean nothing passes</div></div>`;
-    } else if (g && g.kind === 'challenge') {
-      const p = P[g.pid];
-      body = `<div class="cbox challenge"><div class="ctag">🎤 SEAWALL CHALLENGE · ${g.stage === 'perform' ? 'PERFORMING' : 'ROOM VOTES'}</div><div class="ctitle" style="color:${p.col}">${esc(p.name)}</div><div class="cch">${esc(g.ch)}</div><div class="csub">${g.stage === 'perform' ? 'Go! Everybody else, watch and judge.' : `Vote YES or NO on your phone · ${Object.keys(g.votes).length} voted`}</div>${g.stage === 'perform' ? '<button class="btn" data-act="cdone">Done performing ▸</button>' : ''}</div>`;
-    } else if (st && st.dec && tp) {
-      const d = st.dec;
-      body = `<div class="cbox dec"><div class="ctag">${esc(d.ic || '🤔')} ${esc(tp.name)} is deciding…</div>${d.who ? `<div class="cwho">📞 ${esc(d.who)}</div>` : ''}<div class="ctitle">${esc(d.title)}</div><div class="ctext">${esc(d.text || '')}</div><div class="copts">${d.opts.map(o => `<span class="${o.dis ? 'dis' : ''}">${esc(o.l)}</span>`).join('')}</div></div>`;
-    } else if (st && st.stage === 'roll' && tp) {
-      body = `<div class="cbox roll"><div class="ctitle">📱 ${esc(tp.name)}, roll on your phone!</div><div class="csub">${tp.jail ? 'In Brickdam Lockup' : `On ${esc(BOARD[tp.pos].name)}`}</div></div>`;
-    } else if (st && st.stage === 'intro') body = `<div class="cbox"><div class="ctitle">Here we go…</div></div>`;
-    else {
-      const l = S.log.slice(-1)[0];
-      body = `<div class="cbox log"><div class="ctext big">${l ? esc(l.text) : ''}</div></div>`;
-    }
     const recent = S.log.slice(-3).reverse().map(l => `<li>${esc(l.text)}</li>`).join('');
-    return `<div class="play">${head}${body}<ul class="clog">${recent}</ul></div>`;
+    return `<ul class="clog">${recent}</ul>`;
   }
   function sideHTML() {
     const S = game.S, P = S.players;
     const ps = S.order.filter(p => !P[p].gone).map(p => P[p]);
-    if (S.phase === 'lobby') return `<div class="sidehead">How to play</div><ol class="howp"><li><b>Roll</b> on your phone when it's your turn.</li><li><b>Buy</b> property, upgrade from bush lot to mansion, collect rent.</li><li>Pass <b>PAYDAY</b> for G$100,000.</li><li>Watch out for <b>GPL</b>, <b>GRA</b>, police on <b>Heroes Highway</b>, and Bacchanal cards.</li><li>Your item has a <b>secret</b>. Nobody knows when it happens.</li><li>Read <b>your own news</b>, make <b>deals</b>, send MMG. Your money is private.</li><li>Richest net worth on Old Year's Night wins.</li></ol>`;
-    return `<div class="sidehead">Players <small>money stays secret till the end</small></div>${ps.map(p => {
+    const on = ps.filter(p => p.seen && now() - p.seen < 20000).length;
+    return `<div class="roster-title"><b>Players</b><span><i class="ndot ok"></i>${on} ONLINE</span></div>${ps.length ? ps.map(p => {
       const away = !p.seen || now() - p.seen > 20000;
       const v = p.veh && VEHICLES.find(x => x.id === p.veh.id);
-      return `<div class="srow ${S.step && S.step.pid === p.pid ? 'on' : ''} ${away ? 'away' : ''}" style="--c:${p.col}">${tokenSvg(p.tok)}<div class="sinfo"><b>${esc(p.name)}</b><small>${p.props.length} propert${p.props.length === 1 ? 'y' : 'ies'} · ⭐ ${p.clout} clout${v ? ' · ' + v.ic : ''}${p.jail ? ' · 🚔' : ''}${away ? ' · 📵 reconnecting' : ''}</small></div><button class="kick" data-kick="${esc(p.pid)}" title="Remove player">✕</button></div>`;
-    }).join('')}`;
+      const here = S.phase === 'play' ? BOARD[p.pos].name : tokName(p.tok);
+      return `<div class="player ${S.step && S.step.pid === p.pid ? 'now' : ''} ${away ? 'away' : ''}" style="--player:${p.col}"><span class="rtok">${tokenSvg(p.tok)}</span><div class="ptext"><b>${esc(p.name)}</b><small>${esc(here)}${S.phase === 'play' ? ` · ${p.props.length} 🏠${v ? ' · ' + v.ic : ''}${p.jail ? ' · 🚔' : ''}` : ''}${away ? ' · 📵 reconnecting' : ''}</small></div><span class="online ${away ? 'off' : ''}"></span><button class="kick" data-kick="${esc(p.pid)}" title="Remove player">✕</button></div>`;
+    }).join('') : '<p class="muted">Nobody yet. Scan the code!</p>'}<p class="rnote">Money stays secret till the end.</p>`;
   }
   function tickerHTML() {
     const S = game.S; const items = S.ticker.slice(-8).reverse().map(t => t.text);
     const base = ['592 BACCHANAL NEWS · SATIRE / IN-GAME', 'ALL MONEY IS FAKE · NOT LEGAL TENDER', 'NO SNOW IN GUYANA, ONLY CHRISTMAS LIGHTS AND BLACKOUTS'];
     const all = [...items, ...base];
-    return `<span class="tlabel">BREAKING</span><div class="tscroll"><div class="tinner">${all.map(t => `<span>${esc(t)}</span>`).join('<i>◆</i>')}<i>◆</i>${all.map(t => `<span>${esc(t)}</span>`).join('<i>◆</i>')}</div></div>`;
+    return `<span class="tlabel">592 <small>BREAKING</small></span><div class="tscroll"><div class="tinner">${all.map(t => `<span>${esc(t)}</span>`).join('<i>◆</i>')}<i>◆</i>${all.map(t => `<span>${esc(t)}</span>`).join('<i>◆</i>')}</div></div>`;
   }
   function ctlHTML() {
     const S = game.S;
