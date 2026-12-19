@@ -137,6 +137,9 @@ const AU = {
 })();
 
 /* ---------------- Announcer voice (browser speech) ---------------- */
+// How the voices say tricky words. Add more here if the laptop says something wrong.
+const SAY_AS = [[/griffinwhore/gi, 'Griffin whore'], [/slide-it-in/gi, 'Slide it in'], [/huffle-puff-puff-pass/gi, 'Huffle puff, puff pass'], [/\bGPL\b/g, 'G P L'], [/\bJJ\b/g, 'Jingle Jam']];
+const spoken = t => SAY_AS.reduce((x, [r, w]) => x.replace(r, w), String(t || '')).replace(/-/g, ' ');
 const VOICE = {
   on: true, v: null,
   init() {
@@ -156,7 +159,7 @@ const VOICE = {
       speechSynthesis.cancel();
       const vs = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
       const v = [/UK English Male/i, /Daniel/i, /George|Ryan|Thomas|Arthur/i, /Male/i].map(r => vs.find(x => r.test(x.name))).find(Boolean) || this.v;
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(spoken(text));
       if (v) u.voice = v; u.rate = 0.78; u.pitch = 0.35;
       u.onstart = () => AU.duck(true); u.onend = u.onerror = () => AU.duck(false);
       speechSynthesis.speak(u);
@@ -166,7 +169,7 @@ const VOICE = {
     if (!this.on || !('speechSynthesis' in window) || !text) return;
     try {
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(spoken(text));
       if (this.v) u.voice = this.v; u.rate = 1.04; u.pitch = 1.02;
       u.onstart = () => AU.duck(true); u.onend = u.onerror = () => AU.duck(false);
       speechSynthesis.speak(u);

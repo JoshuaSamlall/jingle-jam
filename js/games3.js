@@ -722,6 +722,11 @@ const teamTotals = st => [0, 1, 2].map(t => Object.values(st.players).filter(p =
 const HAT_HMM = [
   'Hmmm. Difficult. Very difficult.', 'Ahh. Now what do we have here?', 'Eh-eh! This one is interesting.', 'Let me see. Let me see inside this head.',
   'Hmm. Plenty going on in here.', 'Oh ho! I know your type.', 'Sit still. The Hat is thinking.', 'Well, well, well.',
+  'Ooh. A curious mind. A very curious mind.', 'Hold on. Hold on. Let me have a proper look.', 'Ahh, I have been waiting for this one.',
+  'Mmm. Interesting choice of shoes.', 'Do not move. I am reading your thoughts.', 'Oh my. Oh my, my, my.', 'Hmm. Not what I expected at all.',
+  'Quiet now. The Hat must concentrate.', 'Ah. A head like this I have not seen in years.', 'Hmm. Yes. No. Yes… hmm.',
+  'Well now. Somebody ate good today.', 'Ahh. I can hear your thoughts. They are very loud.', 'Let me look deeper. Deeper still.',
+  'Hmm. The Hat is never wrong. Let me think.', 'So. You thought you could hide from the Hat?', 'Interesting. Most interesting.',
 ];
 const HAT_SEE = [
   'I see someone who says “I reach” before they even leave the house.', 'I see a heart of gold, and a plate piled high with cook-up.',
@@ -730,12 +735,41 @@ const HAT_SEE = [
   'Cunning. Charming. Slightly suspicious.', 'This one would take the last piece of garlic pork and look you dead in the eye.',
   'I see big black cake energy.', 'Ambitious. Very ambitious. And a little bit hungry.', 'I sense a secret karaoke legend.',
   'I see someone who bargains at Stabroek like a professional.', 'A quiet one? Hmm. The quiet ones are dangerous.',
+  'I see someone who has left a WhatsApp group on purpose. Twice.', 'This one stirs the pepperpot and the drama.',
+  'I see a person who says “just one more” and means five.', 'There is a competitive streak in here. A wide one.',
+  'I see someone whose granny still calls them by their pet name.', 'This mind is sharp. Sharper than Christmas morning cutlass.',
+  'I see a person who claps when the plane lands.', 'This one never leaves a party without a plate wrapped in foil.',
+  'Big laugh. Bigger heart. Biggest appetite.', 'I see someone who has opinions about the right way to make roti.',
+  'This one dances like nobody is watching. Everybody is watching.', 'I sense someone who would win any argument at a rum shop.',
+  'I see a natural leader. Or a natural bossy person. Hard to tell.', 'A soft heart behind a very hard stare.',
+  'This one knows every word of every soca song and the wrong words to the rest.', 'I see someone who is always five minutes from arriving.',
+  'There is a schemer in here. A lovable one.', 'I see a person who checks the fridge every ten minutes, hoping.',
+  'This one would sell sorrel to a sorrel farmer.', 'I see calm on the outside and pure bacchanal on the inside.',
+  'I see someone who sends voice notes longer than a sermon.', 'This one has a nickname they hope nobody here knows.',
+  'I sense hidden talent. Very hidden. Well hidden.', 'I see a person who takes Christmas lights very, very seriously.',
+  'This one has mastered the art of the side-eye.', 'I see someone who would cross Demerara Bridge on foot for good fried rice.',
+  'There is loyalty in here. And a little bit of trouble.', 'I see a person who saves the gift bags. All of them.',
+  'This head is full of good ideas and terrible jokes.', 'I see a smile that has gotten them out of plenty trouble.',
+  'This one is a winner. They just do not know it yet.', 'I see someone who reads the group chat but never replies.',
+  'This one would do anything for a free slice of black cake.', 'I sense a big-time planner. And a last-minute packer.',
 ];
-const HAT_GO = ['I know exactly where you belong.', 'There is only one place for you.', 'Better be…', 'It must be…', 'No doubt about it…'];
+const HAT_GO = ['I know exactly where you belong.', 'There is only one place for you.', 'Better be…', 'It must be…', 'No doubt about it…',
+  'The Hat has decided.', 'My mind is made up.', 'Yes. I am certain now.', 'You belong with…', 'There is no question. You are…',
+  'It is written.', 'The answer is clear.', 'Then let it be…', 'Without a doubt…'];
+// The Hat never says the same line twice in one night. If a pool runs dry, it makes a line from the guest's name.
+function hatLine(E, key, pool, name) {
+  const used = E.st.used[key] = E.st.used[key] || [];
+  const free = pool.map((_, i) => i).filter(i => !used.includes(i));
+  if (free.length) { const i = pick(free); used.push(i); return pool[i]; }
+  const own = { 'hat-hmm': [`Ahh. ${name}. I have heard about you.`, `${name}. Let me look closely.`, `So this is ${name}. Interesting.`],
+    'hat-see': [`${name}, I see more in you than you show.`, `There is only one ${name}, and the Hat knows it.`, `${name}, you are full of surprises.`],
+    'hat-go': [`${name}, you belong with…`, `For ${name}, it can only be…`] }[key] || [`${name}…`];
+  return pick(own);
+}
 GAMES.hat = {
   title: 'The Sorting Hat', tag: 'Into teams for the night.', color: '#b5838d',
   icon: ICON('<path d="M14 50h36"/><path d="M20 50c2-10 6-26 14-38 2 6 4 10 10 12-4 8-4 18-2 26"/><path d="M26 34c4 2 10 2 14 0"/>'),
-  how: ['Everyone gets sorted into one of three teams for the whole night. Every point you score counts for your team.', 'The Hat keeps friends apart, so you’ll be teamed up with new people. Go talk to them!', 'Anyone who arrives later gets sorted on the spot.'],
+  how: ['Everyone gets sorted into one of three teams for the whole night. Every point you score counts for your team.', 'The Hat reads your mind and decides. Nobody knows how it chooses, and its word is final.', 'Anyone who arrives later gets sorted on the spot.'],
   options: [{ k: 'who', label: 'Sort', def: 'new', choices: [['new', 'Everyone not yet sorted'], ['all', 'Re-sort everyone']] }],
   say: 'Silence, please. The Sorting Hat is awake.',
   boardEvery: 999, min: 1,
@@ -756,7 +790,8 @@ GAMES.hat = {
     if (!pid) { E.show({ scr: 'hteams', label: 'Your teams for tonight', nextLabel: 'Done' }); VOICE.hat('There. It is done. Now go and get to know your team.'); return; }
     if (!E.p(pid)) return this.advance(E);
     const fact = E.st.notes && E.st.notes[pid] && E.st.notes[pid].fact;
-    const lines = [pick(HAT_HMM), fact ? `I'm told… ${fact}` : pick(HAT_SEE), pick(HAT_GO)];
+    const nm = E.name(pid);
+    const lines = [hatLine(E, 'hat-hmm', HAT_HMM, nm), fact ? `I'm told… ${fact}` : hatLine(E, 'hat-see', HAT_SEE, nm), hatLine(E, 'hat-go', HAT_GO, nm)];
     E.show({ scr: 'hthink', pid, lines, label: `Sorting ${E.name(pid)}`, nextLabel: 'Reveal' });
     VOICE.hat(lines.join(' ... '));
     E.later(() => { if (E.step && E.step.scr === 'hthink' && E.step.pid === pid) this.reveal(E, pid); }, 9500);
@@ -764,8 +799,10 @@ GAMES.hat = {
   reveal(E, pid) {
     const t = E.g.plan[pid]; E.p(pid).team = t;
     const T = teamInfo(E.st, t);
-    E.show({ scr: 'hdone', pid, t, label: `${E.name(pid)} is sorted`, nextLabel: 'Next' });
-    VOICE.hat(T.n.toUpperCase() + '!'); E.sfx('cheer'); E.confetti(120);
+    E.show({ scr: 'hdone', pid, t, label: `${E.name(pid)} is sorted`, nextLabel: 'Next guest now' });
+    VOICE.hat(T.n + '!'); E.sfx('cheer'); E.confetti(120);
+    // Move straight on to the next guest. The host never has to press Next.
+    E.later(() => { if (E.step && E.step.scr === 'hdone' && E.step.pid === pid) this.advance(E); }, 4500);
   },
   phone(E, s, pid) {
     if (s.scr === 'hthink' && s.pid === pid) return { scr: 'wait', title: 'The Hat is reading your mind…', sub: 'Look at the TV!' };

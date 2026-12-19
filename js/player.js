@@ -88,9 +88,11 @@ const Player = (() => {
     return `<div class="ptop" style="--c:${m.col}"><span class="ptav">${esc(m.av)}</span><span class="pnm">${esc(m.name)}</span>${m.team ? `<span class="tbadge" style="--tc:${m.team.c}" title="${esc(m.team.n)}">${m.team.e}</span>` : ''}${m.mission ? '<button class="mbtn" id="mbtn" aria-label="My secret mission">🕵️</button>' : ''}<span class="pdot ${status === 'open' ? 'ok' : 'bad'}"></span><span class="psc"><b>${fmt(m.score)}</b> pts · #${m.rank}</span></div>${v.input && deadline ? `<div class="ptimer"><i id="ptbar"></i></div>` : ''}`;
   }
   // First time a mission arrives (right after joining), pop it up. After that, the 🕵️ button shows it.
+  let mSeen = false;
   function showMission(first) {
     const m = view && view.me && view.me.mission; if (!m) return;
-    let o = $('#mover'); if (o) o.remove();
+    let o = $('#mover'); if (o && first) return; // never restart a letter that is already on screen
+    if (o) o.remove();
     o = document.createElement('div'); o.id = 'mover';
     if (!first) {
       o.innerHTML = `<div class="mcard"><small>🕵️ Your secret mission</small><p>${esc(m)}</p><button class="big go">Hide it</button></div>`;
@@ -112,7 +114,7 @@ const Player = (() => {
   }
   function render() {
     const v = view; if (!v) return;
-    if (v.me && v.me.mission && store.get(PKEY + '-mseen') !== room + v.me.mission) { store.set(PKEY + '-mseen', room + v.me.mission); setTimeout(() => showMission(true), 400); }
+    if (v.me && v.me.mission && !mSeen && store.get(PKEY + '-mseen') !== v.me.mission) { mSeen = true; store.set(PKEY + '-mseen', v.me.mission); setTimeout(() => showMission(true), 400); }
     const k = [v.scr, v.sid, JSON.stringify(v.answered ?? null), v.title, v.sub, v.msg, v.d, v.pick, v.grank, v.n, v.final].join('|');
     if (k === key && $('.pbody')) { const t = $('.ptop'); if (t) t.outerHTML = topbar().replace(/<div class="ptimer">.*$/, ''); return; }
     key = k;
