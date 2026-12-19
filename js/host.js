@@ -37,6 +37,7 @@ const Host = (() => {
     },
     res(pid, o, step = ST.step) { step.res[pid] = Object.assign(step.res[pid] || { d: 0 }, o); },
     finish() { gameOver(); },
+    close: () => close(),
     say: t => VOICE.say(t), sfx: n => AU.sfx(n), confetti: (n, f) => FX.confetti(n, f),
     changed: () => changed(), live: () => liveTV(),
     later(fn, ms) { const id = ST.step && ST.step.id; setTimeout(() => { if (ST.step && ST.step.id === id) fn(); }, ms); },
@@ -285,7 +286,8 @@ const Host = (() => {
   }
   function renderTV() {
     const s = ST.step;
-    const key = ST.phase + '|' + (ST.gid || '') + '|' + (ST.phase === 'game' && s ? s.id : '');
+    const G0 = GAMES[ST.gid];
+    const key = ST.phase + '|' + (ST.gid || '') + '|' + (ST.phase === 'game' && s ? s.id + (G0 && G0.tvKey ? G0.tvKey(s) : '') : '');
     const statusBanner = netStatus === 'ready' || netStatus === 'starting' ? '' : `<div class="netbanner">${esc({ starting: 'Opening the room…', waiting: 'Reclaiming room ' + ST.code + '… (a few seconds)', reconnecting: 'Reconnecting to the game server…', offline: 'Can’t reach the game server. Check the internet connection.', incompatible: 'This browser can’t host. Try Chrome or Edge.' }[netStatus] || netStatus)}</div>`;
     if (key !== lastKey) {
       lastKey = key;
@@ -459,6 +461,7 @@ const Host = (() => {
   function onKey(e) {
     if (e.target.closest('input,textarea,select,#wifiDlg')) return;
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight') { e.preventDefault(); next(); }
+    else if (ST.phase === 'game' && ST.step && GAMES[ST.gid] && GAMES[ST.gid].key && !e.ctrlKey && !e.metaKey && GAMES[ST.gid].key(E, ST.step, e.key)) return;
     else if (e.key === 'p') togglePause();
     else if (e.key === 'f') onClick({ target: { closest: () => ({ dataset: { act: 'fs' } }) } });
     else if (e.key === 'm') { AU.setMusic(!AU.musicOn); renderTV(); }

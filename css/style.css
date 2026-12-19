@@ -608,3 +608,24 @@ label.big.go{background:linear-gradient(#ff5a64,#d42335);box-shadow:0 6px 0 #8c1
 .lobbyPlayers.denser{grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}.lobbyPlayers.denser .prow b{display:none}
 .jstep .qrbig{max-width:min(9.5rem,19vh)}
 @media (min-aspect-ratio:1/1) and (max-height:820px){.gname{font-size:1.3rem}}
+
+/* Name That Tune */
+.pbuzz{display:grid;gap:14px;text-align:center;justify-items:center}
+.buzzer{border:0;border-radius:50%;width:min(72vw,290px);aspect-ratio:1;background:radial-gradient(circle at 35% 30%,#7fe3ff,#0093c4);font-family:var(--disp);font-size:56px;color:#fff;box-shadow:0 12px 0 #035a78,0 18px 44px #0009;touch-action:manipulation}
+.buzzer.hit{transform:translateY(10px);box-shadow:0 2px 0 #035a78,0 6px 20px #0009}
+.tgenre{display:inline-block;margin:0 auto;padding:.3rem 1.1rem;border-radius:2rem;background:#00bbf933;color:#7fe3ff;font-weight:900;letter-spacing:.08em;text-transform:uppercase;font-size:1.3rem}
+.eq{display:flex;gap:.6rem;justify-content:center;align-items:flex-end;height:9rem;margin:1.2rem 0}
+.eq i{width:2rem;border-radius:.5rem;background:linear-gradient(#7fe3ff,#00bbf9);animation:eq 1s ease-in-out infinite alternate}
+.eq i:nth-child(odd){animation-duration:.7s}.eq i:nth-child(3n){animation-duration:1.3s}.eq i:nth-child(4n){animation-delay:-.4s}
+@keyframes eq{0%{height:15%}100%{height:100%}}
+.x-tune h2,.x-tbuzz h2,.x-tready h2{font-family:var(--disp);font-weight:400;font-size:3.6rem;margin:.4rem 0}
+.tlist{margin-top:1.2rem}.x-tready .big{font-size:1.6rem;padding:.9rem 2rem;margin:1rem auto}
+.tbz{display:grid;justify-items:center;gap:.6rem;margin:1rem 0;animation:popIn .5s cubic-bezier(.2,1.6,.4,1)}
+.tjudge{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}.tjudge .big{font-size:1.6rem;padding:.9rem 1.6rem}.tjudge .no{background:#b71c2c;color:#fff}
+.tjudge kbd{font:inherit;font-size:.8em;opacity:.7;border:1px solid currentColor;border-radius:.3rem;padding:0 .35rem;margin-left:.4rem}
+.x-treveal .ttitle{font-family:var(--disp);font-weight:400;font-size:4.4rem;line-height:1.05;margin:.6rem 0 .2rem}.x-treveal .tartist{font-size:2rem;font-weight:800;color:var(--gold);margin:0}
+.vinyl{width:8rem;height:8rem;border-radius:50%;margin:0 auto 1rem;background:radial-gradient(circle,#00bbf9 0 18%,#111 19% 30%,#222 31% 33%,#111 34% 60%,#2a2a2a 61% 63%,#111 64%)}
+.vinyl.spin{animation:spin 3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.twin{display:inline-flex;align-items:center;gap:1rem;margin-top:1.2rem;font-size:2rem;font-weight:900}.twin span{color:var(--gold)}
+.tjudge .big,.x-tready .big{width:auto;display:inline-block}
+.twins{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center;margin-top:1rem}

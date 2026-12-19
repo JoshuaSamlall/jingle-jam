@@ -1,7 +1,7 @@
 /* Jingle Jam Live — the ten new games */
 'use strict';
 GAMES.karaoke.tag = 'Someone sings. You judge.';
-GAME_ORDER.splice(0, GAME_ORDER.length, 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'missions', 'karaoke', 'awards');
+GAME_ORDER.splice(0, GAME_ORDER.length, 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'missions', 'karaoke', 'awards');
 const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
 const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
 
@@ -571,6 +571,8 @@ const AWARDS = [
   { k: 'photovotes', t: 'Camera Ready', d: 'Most photo votes of the night', e: '📸' },
   { k: 'racewin', t: 'Speed Demon', d: 'Won the most sleigh races', e: '🛷' },
   { k: 'pokerwin', t: 'Cool Like Christmas Breeze', d: 'Best poker face of the night', e: '🌬️' },
+  { k: 'tunes', t: 'Human Shazam', d: 'Named the most tunes', e: '🎧' },
+  { k: 'wrongtune', t: 'Tone Deaf', d: 'Buzzed in wrong the most', e: '🙉' },
   { k: 'wobble', t: 'Absolute Jelly', d: 'Shook the most during Poker Face', e: '🍮' },
 ];
 GAMES.awards = {
@@ -621,4 +623,67 @@ GAMES.awards = {
     if (s.scr === 'achamp') { const ord = [1, 0, 2].filter(i => s.top[i]); return `<div class="over"><h1>Champion of the night</h1><div class="podium">${ord.map(i => { const p = E.p(s.top[i]); return `<div class="pod p${i + 1}" style="--c:${p.col}"><div class="pav">${esc(p.av)}</div><div class="pname">${esc(p.name)}</div><div class="pscore">${fmt(p.score)}</div><div class="step"><span>${i + 1}</span></div></div>`; }).join('')}</div>${s.rest.length ? `<div class="rest">${s.rest.map((p, i) => `<span>${i + 4}. ${esc(E.name(p))} <b>${fmt(E.p(p).score)}</b></span>`).join('')}</div>` : ''}</div>`; }
     return '';
   }
+};
+
+/* ================= Name That Tune (host plays the music; everyone answers on a timer, so phone speed doesn't matter) ================= */
+GAMES.tune = {
+  title: 'Name That Tune', tag: 'Soca, chutney, Christmas. Name it!', color: '#00bbf9',
+  icon: ICON('<path d="M24 46V14l28-6v32"/><circle cx="18" cy="46" r="6"/><circle cx="46" cy="40" r="6"/>'),
+  how: ['The host plays a song on the speakers: soca, chutney, Guyanese classics and Christmas hits.', 'Everyone picks the right title on their phone before the timer runs out. No racing, so slow Wi-Fi doesn’t matter.', 'Right answers score 500. Then the TV reveals the song.'],
+  options: [
+    { k: 'genres', label: 'Music', multi: true, def: ['soca', 'chutney', 'guyana', 'xmas'], choices: Object.entries(TUNE_GENRES) },
+    { k: 'n', label: 'Songs', def: 15, choices: [[10, '10'], [15, '15'], [20, '20'], [40, 'All']] },
+    { k: 'time', label: 'Listening time', def: 30, choices: [[20, '20 s'], [30, '30 s'], [45, '45 s']] },
+  ],
+  say: 'Name That Tune! Ears open.',
+  boardEvery: 5,
+  start(E) {
+    const pool = TUNES.map((x, i) => i).filter(i => E.opts.genres.includes(TUNES[i].g));
+    E.g.list = shuffle(pool).slice(0, E.opts.n); E.g.n = 0;
+    E.show({ scr: 'tready', label: 'Get the music ready', nextLabel: 'First song' });
+    E.later(() => E.say('Host, open your track list. Everyone else, no peeking!'), 900);
+  },
+  advance(E) {
+    const s0 = E.step;
+    if (s0 && s0.scr === 'tcue') return this.ask(E, s0.idx);
+    if (E.g.n >= E.g.list.length) return E.finish();
+    const idx = E.g.list[E.g.n++];
+    E.show({ scr: 'tcue', idx, label: `Song ${E.g.n} of ${E.g.list.length}`, nextLabel: 'Song’s playing: start the clock' });
+    E.say(`Song ${E.g.n}. Host, hit play!`);
+  },
+  ask(E, idx) {
+    const x = TUNES[idx];
+    const same = TUNES.filter(y => y !== x && y.g === x.g), other = TUNES.filter(y => y !== x && y.g !== x.g);
+    const decoys = shuffle(same).slice(0, 3); while (decoys.length < 3) decoys.push(other.splice(Math.floor(Math.random() * other.length), 1)[0]);
+    const opts = shuffle([x, ...decoys]).map(y => y.t);
+    E.open({ scr: 'tune', idx, genre: TUNE_GENRES[x.g], opts, correct: opts.indexOf(x.t), time: E.opts.time, music: false, label: `Song ${E.g.n} of ${E.g.list.length}`, nextLabel: 'Reveal now',
+      ph: { scr: 'choice', prompt: 'Which song is playing?', opts } });
+  },
+  validate(E, s, pid, d) { const i = +d; return Number.isInteger(i) && i >= 0 && i < s.opts.length ? i : null; },
+  click(E, s, ds) { if (ds.gact === 'list') this.openList(E); },
+  openList(E) { const w = open('', '_blank'); if (!w) return; w.document.write(tuneListHTML(E.g.list)); w.document.close(); },
+  close(E, s) {
+    const x = TUNES[s.idx]; s.right = [];
+    for (const p of s.who) {
+      const a = s.ans[p];
+      if (a && a.v === s.correct) { E.award(p, 500, s); E.stat(p, 'tunes'); s.right.push(p); E.res(p, { ok: true, msg: `Yes! “${x.t}”` }, s); }
+      else E.res(p, { ok: false, msg: `It was “${x.t}” by ${x.a}` }, s);
+    }
+    E.show({ ...s, scr: 'treveal', end: true, res: s.res, nextLabel: E.g.n >= E.g.list.length ? 'Finish' : 'Next song' });
+    E.sfx(s.right.length ? 'cheer' : 'whoosh');
+    E.later(() => E.say(`${x.t}, by ${x.a}. ${s.right.length ? s.right.length + ' got it.' : 'Nobody got it!'}`), 600);
+    if (s.right.length) E.confetti(100);
+  },
+  tv(E, s) {
+    if (s.scr === 'tready') return `<div class="center x-tready"><div class="bigemoji">🎵</div><h2>Host: get the music ready</h2>
+      <p class="muted big">Open your private track list (keep it off the TV, or scan its QR to have it on your phone). Each round: press play on the song, then press Space to start the clock.</p>
+      <button class="big go" data-gact="list">Open track list</button></div>`;
+    if (s.scr === 'tcue') return `<div class="center x-tune"><div class="bigemoji">🎧</div><h2>Song ${E.g.n}: host, press play!</h2><p class="muted big">Then press Space to start the clock.</p><button class="cbtn ghost tlist" data-gact="list">🎵 Track list</button></div>`;
+    const x = TUNES[s.idx];
+    if (s.scr === 'treveal') return `<div class="center x-treveal"><div class="vinyl spin"></div><p class="tgenre">${esc(s.genre)}</p><h2 class="ttitle">${esc(x.t)}</h2><p class="tartist">${esc(x.a)}</p>${x.f ? `<p class="fact">${esc(x.f)}</p>` : ''}
+      ${s.right.length ? `<div class="twins">${s.right.map(p => E.chip(p)).join('')}</div>` : '<p class="muted big">Nobody got it!</p>'}</div>`;
+    const n = Object.keys(s.ans).length;
+    return `<div class="center x-tune"><p class="tgenre">${esc(s.genre)}</p><div class="eq">${'<i></i>'.repeat(9)}</div><h2>Name that tune!</h2><p class="muted big">Pick the title on your phone. <b id="tcount">${n}</b> answered.</p></div>`;
+  },
+  tvLive(E, s) { const c = $('#tcount'); if (c) c.textContent = Object.keys(s.ans || {}).length; },
 };

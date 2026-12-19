@@ -209,3 +209,60 @@ const LONGQ = [
 ];
 const SYMS = ['🎄', '⭐', '🔔', '🎁', '❄️', '🦌'];
 const SYMN = { '🎄': 'tree', '⭐': 'star', '🔔': 'bell', '🎁': 'gift', '❄️': 'snowflake', '🦌': 'reindeer' };
+
+// Name That Tune: the host plays each song (Spotify/YouTube); the site handles buzzing and scoring. g = genre key.
+const TUNE_GENRES = { soca: 'Soca', chutney: 'Chutney', guyana: 'Guyanese', xmas: 'Christmas' };
+const TUNES = [
+  { t: 'Hot Hot Hot', a: 'Arrow', g: 'soca' },
+  { t: 'Dollar Wine', a: 'Colin Lucas', g: 'soca' },
+  { t: 'Tiny Winey', a: 'Byron Lee & the Dragonaires', g: 'soca' },
+  { t: 'Big Truck', a: 'Machel Montano', g: 'soca' },
+  { t: 'Famalay', a: 'Skinny Fabulous, Machel Montano & Bunji Garlin', g: 'soca' },
+  { t: 'Differentology', a: 'Bunji Garlin', g: 'soca' },
+  { t: 'Savannah Grass', a: 'Kes', g: 'soca' },
+  { t: 'Full Extreme', a: 'Ultimate Rejects', g: 'soca' },
+  { t: 'Palance', a: 'JW & Blaze', g: 'soca' },
+  { t: 'Get Something and Wave', a: 'Superblue', g: 'soca' },
+  { t: 'Rebecca', a: 'Blue Boy (Superblue)', g: 'soca' },
+  { t: 'Sugar Bum Bum', a: 'Lord Kitchener', g: 'soca' },
+  { t: 'Follow the Leader', a: 'Soca Boys', g: 'soca' },
+  { t: 'Leave Me Alone', a: 'Calypso Rose & Machel Montano', g: 'soca' },
+  { t: 'Lotay La', a: 'Sonny Mann', g: 'chutney' },
+  { t: 'Mr. Bissessar (Roll Up de Tassa)', a: 'Drupatee Ramgoonai', g: 'chutney' },
+  { t: 'Kaise Bani', a: 'Babla & Kanchan', g: 'chutney' },
+  { t: 'Rum Till I Die', a: 'Ravi B', g: 'chutney' },
+  { t: 'Chutney Bacchanal', a: 'Chris Garcia', g: 'chutney' },
+  { t: 'Jahaji Bhai', a: 'Brother Marvin', g: 'chutney' },
+  { t: 'Electric Avenue', a: 'Eddy Grant', g: 'guyana', f: 'Eddy Grant was born in Plaisance, Guyana.' },
+  { t: 'Gimme Hope Jo’anna', a: 'Eddy Grant', g: 'guyana', f: 'Eddy Grant was born in Plaisance, Guyana.' },
+  { t: 'I Don’t Wanna Dance', a: 'Eddy Grant', g: 'guyana', f: 'Eddy Grant was born in Plaisance, Guyana.' },
+  { t: 'Baby Come Back', a: 'The Equals', g: 'guyana', f: 'Written by the band’s Guyanese-born guitarist, Eddy Grant.' },
+  { t: 'Guyana Baby', a: 'Terry Gajraj', g: 'guyana' },
+  { t: 'Not a Blade of Grass', a: 'Dave Martins & the Tradewinds', g: 'guyana' },
+  { t: 'All I Want for Christmas Is You', a: 'Mariah Carey', g: 'xmas' },
+  { t: 'Last Christmas', a: 'Wham!', g: 'xmas' },
+  { t: 'Jingle Bell Rock', a: 'Bobby Helms', g: 'xmas' },
+  { t: 'Feliz Navidad', a: 'José Feliciano', g: 'xmas' },
+  { t: 'Rockin’ Around the Christmas Tree', a: 'Brenda Lee', g: 'xmas' },
+  { t: 'Santa Tell Me', a: 'Ariana Grande', g: 'xmas' },
+  { t: 'Mistletoe', a: 'Justin Bieber', g: 'xmas' },
+  { t: 'Underneath the Tree', a: 'Kelly Clarkson', g: 'xmas' },
+  { t: 'This Christmas', a: 'Donny Hathaway', g: 'xmas' },
+  { t: 'Santa Claus Is Comin’ to Town', a: 'The Jackson 5', g: 'xmas' },
+  { t: 'Christmas (Baby Please Come Home)', a: 'Darlene Love', g: 'xmas' },
+  { t: 'Merry Christmas Everyone', a: 'Shakin’ Stevens', g: 'xmas' },
+  { t: 'Mary’s Boy Child / Oh My Lord', a: 'Boney M.', g: 'xmas' },
+  { t: 'It’s Beginning to Look a Lot Like Christmas', a: 'Michael Bublé', g: 'xmas' },
+];
+const tuneLinks = x => { const q = encodeURIComponent(x.t + ' ' + x.a); return { yt: 'https://www.youtube.com/results?search_query=' + q, sp: 'https://open.spotify.com/search/' + q }; };
+// The host's private track list (opened on the laptop, or on the host's phone via ?tunes=1.4.9...).
+function tuneListHTML(ids, cur) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Name That Tune: host track list</title><style>
+  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:18px;background:#0d1f17;color:#fff}h1{margin:0 0 4px;font-size:26px}p{color:#cfe;margin:0 0 14px}
+  ol{padding:0;margin:0;list-style:none;display:grid;gap:8px}li{display:grid;grid-template-columns:2.2em 1fr auto;gap:10px;align-items:center;background:#ffffff12;border-radius:12px;padding:10px 12px}
+  li.cur{outline:3px solid #ffc94a}.n{font-weight:900;font-size:20px;color:#ffc94a}.t{font-weight:800;font-size:17px}.a{color:#bcd;font-size:14px}.g{font-size:12px;color:#9cb;text-transform:uppercase;letter-spacing:.05em}
+  a{color:#0d1f17;background:#ffc94a;border-radius:8px;padding:6px 10px;font-weight:800;text-decoration:none;font-size:14px;margin-left:4px;white-space:nowrap}a.sp{background:#1ed760}.qr{background:#fff;width:150px;padding:6px;border-radius:10px;float:right;margin:0 0 10px 12px}.qr svg{width:100%;display:block}</style></head><body>
+  ${cur === undefined ? `<div class="qr">${qrSvg(location.origin + location.pathname + '?tunes=' + ids.join('.'))}</div>` : ''}
+  <h1>🎵 Name That Tune: your track list</h1><p>Keep this private! Play the songs in this order from Spotify or YouTube, then press Space on the TV for the next song.${cur === undefined ? ' Scan the QR to keep this list on your phone.' : ''}</p>
+  <ol>${ids.map((i, k) => { const x = TUNES[i]; if (!x) return ''; const L = tuneLinks(x); return `<li class="${k === cur ? 'cur' : ''}"><span class="n">${k + 1}</span><span><div class="t">${esc(x.t)}</div><div class="a">${esc(x.a)}</div><div class="g">${esc(TUNE_GENRES[x.g])}</div></span><span><a class="sp" href="${L.sp}" target="_blank" rel="noopener">Spotify</a><a href="${L.yt}" target="_blank" rel="noopener">YouTube</a></span></li>`; }).join('')}</ol></body></html>`;
+}

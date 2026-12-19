@@ -98,7 +98,7 @@ const Player = (() => {
   }
   function render() {
     const v = view; if (!v) return;
-    if (v.me && v.me.mission && store.get('jj-mseen') !== room + v.me.mission) { store.set('jj-mseen', room + v.me.mission); setTimeout(() => showMission(true), 400); }
+    if (v.me && v.me.mission && store.get(PKEY + '-mseen') !== room + v.me.mission) { store.set(PKEY + '-mseen', room + v.me.mission); setTimeout(() => showMission(true), 400); }
     const k = [v.scr, v.sid, JSON.stringify(v.answered ?? null), v.title, v.sub, v.msg, v.d, v.pick, v.grank, v.n, v.final].join('|');
     if (k === key && $('.pbody')) { const t = $('.ptop'); if (t) t.outerHTML = topbar().replace(/<div class="ptimer">.*$/, ''); return; }
     key = k;
@@ -153,6 +153,7 @@ const Player = (() => {
         return `<div class="pdraw"><p class="dword">Draw: <b>${esc(v.word)}</b></p><canvas id="pad" width="800" height="600"></canvas>
           <div class="dtools"><div class="dcols">${['#111111', '#e63946', '#1b998b', '#3a6ff7', '#f4a300', '#8b5a2b', '#9b5de5', '#ffffff'].map((c, i) => `<button class="dc ${i ? '' : 'on'}" data-c="${c}" style="--c:${c}" aria-label="colour"></button>`).join('')}</div>
           <div class="dsz">${[3, 7, 16].map((w, i) => `<button class="ds ${i === 1 ? 'on' : ''}" data-w="${w}"><i style="--w:${w}px"></i></button>`).join('')}<button class="dbtn" id="dundo">Undo</button><button class="dbtn" id="dclear">Clear</button></div></div></div>`;
+      case 'buzz': return `<div class="pbuzz"><p class="pprompt">${esc(v.genre || '')}</p><button class="buzzer" id="buzzer">BUZZ</button><p class="muted">Know it? Smash it and shout the title!</p></div>`;
       case 'judge':
         return `<div class="pjudge"><p class="pprompt">Judging <b>${esc(v.singer)}</b></p><button class="cheer" id="cheer">CHEER</button>
           <div class="rxrow">${['👏', '🔥', '😂', '❤️', '🎄', '😱'].map(e => `<button class="rxb" data-e="${e}">${e}</button>`).join('')}</div>
@@ -287,6 +288,7 @@ const Player = (() => {
       $('#csend').onclick = () => { if (data) { act({ img: data }); $('#csend').textContent = 'Sending…'; $('#csend').disabled = true; } };
     }
     if (v.scr === 'motion') Motion.screen(v);
+    if (v.scr === 'buzz') $('#buzzer').onclick = () => { act({ b: 1 }); buzz(80); const b = $('#buzzer'); b.classList.add('hit'); b.disabled = true; };
     if (v.scr === 'judge') {
       let last = 0;
       $('#cheer').onclick = () => { const n = Date.now(); if (n - last < 120) return; last = n; live({ k: 'cheer' }); buzz(8); const b = $('#cheer'); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); };
