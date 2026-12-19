@@ -175,6 +175,33 @@ const POKER_ROOM = [
   '{n}, wink at the person across from you.', 'Picture {n} stuck in a chimney. For three hours.', '{n}, do your best reindeer impression. Go.',
   '{n}, say “eh-eh!” like you just saw the price of black cake.', 'Imagine {n} on stilts in a masquerade band.',
 ];
+// Poker Face: everyday Guyanese life. {n} is a random player. Read it out, answer it, don't crack.
+const POKER_GY = [
+  '{n}, what’s your favourite thing to do when GPL gives you blackout for the fifth time today?',
+  '{n}, the current just came back. What do you plug in first, and who do you fight for the socket?',
+  '{n}, GWI cut the water and you’re covered in soap. Talk us through the plan.',
+  '{n}, the minibus has the music so loud your teeth are vibrating. Do you say something, or just start wining in your seat?',
+  '{n}, the minibus conductor says “room in the back” for the ninth person. Where exactly are you sitting?',
+  '{n}, the party says 7 p.m. What time are you really leaving the house?',
+  '{n}, your auntie asks “when you getting married?” in front of everybody. What’s your answer?',
+  '{n}, a mosquito has been in your ear all night. Describe your revenge.',
+  '{n}, you’re bargaining at Stabroek Market and the vendor says “for you, special price”. What do you do?',
+  '{n}, the Harbour Bridge is open and you’ve been sitting in traffic for an hour. What are you thinking about?',
+  '{n}, somebody brought store-bought black cake to Christmas. Give them your best side-eye.',
+  '{n}, your mother finds the pepperpot pot empty on Boxing Day. Do you confess or blame somebody?',
+  '{n}, a neighbour is curry-ing at 6 a.m. and the whole street can smell it. Do you go over with a bowl?',
+  '{n}, the rum shop uncle has started explaining politics again. How do you escape?',
+  '{n}, you said “I reach” but you haven’t left the house yet. Explain yourself.',
+  '{n}, the pothole on your road has its own fish now. What do you name them?',
+  '{n}, Windies need six runs off the last ball. What are you promising God right now?',
+  '{n}, your granny says “eat something” for the fourth time. What’s your excuse?',
+  '{n}, somebody took the last piece of garlic pork. Point at who you think did it.',
+  '{n}, everybody says the oil money coming. What’s the first thing you buy?',
+  '{n}, the cook-up rice is gone before you get a plate. Show us your face.',
+  '{n}, you’re cleaning the house and putting up new curtains on the 24th. Who are you blaming for leaving it so late?',
+  '{n}, the neighbour’s dog has barked at you every day for five years. What would you say to it?',
+  '{n}, somebody calls you “bai” in front of your boss. React.',
+];
 const LONGQ = [
   { k: 'win', q: 'Who will win the whole night?', pts: 1000 },
   { k: 'last', q: 'Who will finish LAST tonight?', pts: 700 },

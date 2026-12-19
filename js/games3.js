@@ -475,7 +475,7 @@ GAMES.sleigh = {
 GAMES.poker = {
   title: 'Poker Face', tag: 'Hold still. Don’t laugh.', color: '#f15bb5',
   icon: ICON('<circle cx="32" cy="32" r="22"/><path d="M22 26h6M36 26h6M22 42h20"/>'),
-  how: ['Hold your phone flat in your hand. When it says GO, don’t move it.', 'For 30 seconds the TV throws terrible jokes and dares at you.', 'Your phone feels every flinch and giggle. Stillest player wins.'],
+  how: ['Hold your phone flat in your hand. When it says GO, don’t move it.', 'For 30 seconds the TV throws terrible jokes, dares and very Guyanese questions at you.', 'Your phone feels every flinch and giggle. Stillest player wins.'],
   options: [{ k: 'len', label: 'Round length', def: 30, choices: [[20, '20 s'], [30, '30 s'], [45, '45 s']] }],
   say: 'Poker Face. Whatever happens, keep it together.',
   boardEvery: 3,
@@ -483,7 +483,8 @@ GAMES.poker = {
   advance(E) {
     E.g.n++;
     const ps = E.players().map(p => p.pid);
-    const lines = shuffle(E.bank('poker', POKER, 3).concat(E.bank('pokerroom', POKER_ROOM, 2).map(t => t.replace(/\{n\}/g, E.name(pick(ps))))));
+    const who = t => t.replace(/\{n\}/g, E.name(pick(ps)));
+    const lines = shuffle(E.bank('poker', POKER, 1).concat(E.bank('pokergy', POKER_GY, 2).map(who), E.bank('pokerroom', POKER_ROOM, 1).map(who)));
     const goAt = Date.now() + 6000, len = E.opts.len * 1000;
     const s = { scr: 'still', time: (6000 + len) / 1000 + 1, label: `Round ${E.g.n}`, music: false, timer: false, jit: {}, flinch: {}, nom: [], goAt, endAt: goAt + len, lines, line: -1, nextLabel: 'Stop round' };
     E.open(s);
