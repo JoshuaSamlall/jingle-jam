@@ -296,7 +296,7 @@ const Host = (() => {
     const url = joinUrl(ST.code);
     const cards = GAME_ORDER.map(id => { const G = GAMES[id]; return `<button class="gcard" data-game="${id}" style="--gc:${G.color}"><span class="gicon">${G.icon}</span><span class="gname">${esc(G.title)}</span><span class="gtag">${esc(G.tag)}</span>${ST.history.some(h => h.gid === id) ? '<span class="played">Played</span>' : ''}</button>`; }).join('');
     return `<div class="hub">
-      <section class="hubgames"><h1 class="hubh">Pick a game</h1><div class="ggrid">${cards}</div></section>
+      <section class="hubgames"><h1 class="hubh">Pick a game <a href="bighustle/" target="_blank" style="font-size:.5em;vertical-align:middle;background:#f5d375;color:#1b1208;padding:.2em .6em;border-radius:.5em;text-decoration:none">💸 Big Hustle (main event) ▸</a></h1><div class="ggrid">${cards}</div></section>
       <aside class="hubside">
         <div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
@@ -415,6 +415,7 @@ const Host = (() => {
     app().innerHTML = `<div class="welcome">
       <h1 class="logo">Jingle Jam <span>Live</span></h1>
       <p class="lead">Party games on the TV. Everyone plays on their phone.</p>
+      <a class="bhfeat" href="bighustle/${KEEPQ ? '?' + KEEPQ.slice(1) : ''}" style="display:block;width:min(980px,100%);text-decoration:none;background:linear-gradient(135deg,#1d3526,#0b1610);border:3px solid #f5d375;border-radius:22px;padding:16px 20px;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.4)"><span style="font-family:'Lilita One';font-size:clamp(30px,4vw,52px);color:#f5d375;line-height:1">💸 BIG HUSTLE</span><span style="display:block;font-weight:900;font-size:clamp(16px,1.6vw,22px)">Christmas Bacchanal · the main event · Guyanese property hustle on the TV, played on phones · tap to host or join ▸</span></a>
       <div class="wchoice ${small ? 'phonefirst' : ''}">
         <section class="wcard wjoincard">
           <div class="wic">📱</div><h2>Join a game</h2><p>On your phone. Type the 4-letter code shown on the TV, or scan the TV’s QR code with your camera.</p>
