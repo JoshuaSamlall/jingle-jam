@@ -701,3 +701,15 @@ label.big.go{background:linear-gradient(#ff5a64,#d42335);box-shadow:0 6px 0 #8c1
 .ltap{color:#ffd9a0;font-weight:900;font-size:17px;text-align:center;margin:0;animation:fadeUp .8s 1s both}
 #mover .lhead small{color:#6b5636;font-size:12px}
 .x-hat p.big{font-size:2.4rem;font-weight:900;color:var(--gold);margin:.2rem 0}
+/* 16-game hub: 4x4 compact cards, icon beside the title */
+@media (min-aspect-ratio:1/1){
+ .ggrid{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:.8rem}
+ .gcard{grid-template-columns:2.8rem minmax(0,1fr);grid-template-rows:auto auto;column-gap:.8rem;row-gap:.2rem;align-content:center;align-items:center;padding:.7rem 1rem}
+ .gcard .gicon{grid-row:1/3;width:2.8rem;height:2.8rem}
+ .gname{font-size:1.4rem;-webkit-line-clamp:1;white-space:nowrap;text-overflow:ellipsis;display:block}
+ .gtag{font-size:1rem;-webkit-line-clamp:2}
+}
+@media (min-aspect-ratio:1/1){
+ .gname{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:1.3rem;line-height:1.05}
+ .gtag{-webkit-line-clamp:1;font-size:.95rem}
+}
