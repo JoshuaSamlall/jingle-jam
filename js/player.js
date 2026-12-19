@@ -92,9 +92,23 @@ const Player = (() => {
     const m = view && view.me && view.me.mission; if (!m) return;
     let o = $('#mover'); if (o) o.remove();
     o = document.createElement('div'); o.id = 'mover';
-    o.innerHTML = `<div class="mcard"><small>🕵️ Your secret mission</small><p>${esc(m)}</p>${first ? '<span class="mnote">Do it sneakily during the party. Nobody else can see this. Tap 🕵️ at the top any time to see it again.</span>' : ''}<button class="big go">${first ? 'Mission accepted 🤫' : 'Hide it'}</button></div>`;
-    document.body.append(o); o.onclick = () => o.remove();
-    if (first) buzz(60);
+    if (!first) {
+      o.innerHTML = `<div class="mcard"><small>🕵️ Your secret mission</small><p>${esc(m)}</p><button class="big go">Hide it</button></div>`;
+      document.body.append(o); o.onclick = () => o.remove(); return;
+    }
+    // First time: a sealed letter arrives. Tap the seal to open it.
+    const nm = esc(view.me.name);
+    o.className = 'letterwrap';
+    o.innerHTML = `<div class="envelope" id="env"><div class="flap"></div><div class="pocket"></div><button class="seal" id="seal" aria-label="Break the seal">JJ</button>
+      <div class="letter"><div class="lhead">🎄 Jingle Jam Live 🎄<br><small>Department of Very Secret Christmas Business</small></div>
+      <p>Dear <b>${nm}</b>,</p><p>You have been chosen for a secret mission tonight. Tell <b>nobody</b>. Not your best friend. Not your auntie. Not even the pepperpot.</p>
+      <div class="lmission">${esc(m)}</div>
+      <p class="lsmall">Pull it off without getting caught. This letter hides under the 🕵️ button at the top.</p>
+      <button class="big go" id="lok">I swear to keep it secret 🤫</button></div></div>
+      <p class="ltap" id="ltap">📜 A letter has arrived for you. Tap the seal to open it.</p>`;
+    document.body.append(o); buzz(60);
+    $('#seal').onclick = e => { e.stopPropagation(); $('#env').classList.add('open'); $('#ltap').remove(); buzz([30, 40, 30]); };
+    $('#lok').onclick = e => { e.stopPropagation(); o.classList.add('bye'); setTimeout(() => o.remove(), 450); };
   }
   function render() {
     const v = view; if (!v) return;
@@ -153,6 +167,8 @@ const Player = (() => {
         return `<div class="pdraw"><p class="dword">Draw: <b>${esc(v.word)}</b></p><canvas id="pad" width="800" height="600"></canvas>
           <div class="dtools"><div class="dcols">${['#111111', '#e63946', '#1b998b', '#3a6ff7', '#f4a300', '#8b5a2b', '#9b5de5', '#ffffff'].map((c, i) => `<button class="dc ${i ? '' : 'on'}" data-c="${c}" style="--c:${c}" aria-label="colour"></button>`).join('')}</div>
           <div class="dsz">${[3, 7, 16].map((w, i) => `<button class="ds ${i === 1 ? 'on' : ''}" data-w="${w}"><i style="--w:${w}px"></i></button>`).join('')}<button class="dbtn" id="dundo">Undo</button><button class="dbtn" id="dclear">Clear</button></div></div></div>`;
+      case 'tgive': return `<div class="ptaboo"><p class="pprompt">Describe this. Don’t say:</p><div class="tcard"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="tbtns"><button class="big go" id="tgot">✓ Got it</button><button class="big" id="tskip">Skip</button></div></div>`;
+      case 'tfoul': return `<div class="ptaboo"><p class="pprompt">${esc(v.who)} is describing. Banned:</p><div class="tcard rival"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div><button class="buzzer foul" id="tfoul">FOUL</button></div>`;
       case 'buzz': return `<div class="pbuzz"><p class="pprompt">${esc(v.genre || '')}</p><button class="buzzer" id="buzzer">BUZZ</button><p class="muted">Know it? Smash it and shout the title!</p></div>`;
       case 'judge':
         return `<div class="pjudge"><p class="pprompt">Judging <b>${esc(v.singer)}</b></p><button class="cheer" id="cheer">CHEER</button>
@@ -288,6 +304,8 @@ const Player = (() => {
       $('#csend').onclick = () => { if (data) { act({ img: data }); $('#csend').textContent = 'Sending…'; $('#csend').disabled = true; } };
     }
     if (v.scr === 'motion') Motion.screen(v);
+    if (v.scr === 'tgive') { const n = v.n; $('#tgot').onclick = () => act({ k: 'got', n }); $('#tskip').onclick = () => act({ k: 'skip', n }); }
+    if (v.scr === 'tfoul') { const n = v.n; $('#tfoul').onclick = () => { act({ k: 'foul', n }); buzz(120); const b = $('#tfoul'); b.disabled = true; b.textContent = 'Called!'; }; }
     if (v.scr === 'buzz') $('#buzzer').onclick = () => { act({ b: 1 }); buzz(80); const b = $('#buzzer'); b.classList.add('hit'); b.disabled = true; };
     if (v.scr === 'judge') {
       let last = 0;

@@ -1,7 +1,7 @@
 /* Jingle Jam Live — the ten new games */
 'use strict';
 GAMES.karaoke.tag = 'Someone sings. You judge.';
-GAME_ORDER.splice(0, GAME_ORDER.length, 'hat', 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'missions', 'karaoke', 'awards');
+GAME_ORDER.splice(0, GAME_ORDER.length, 'hat', 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'taboo', 'missions', 'karaoke', 'awards');
 const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
 const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
 
@@ -573,6 +573,8 @@ const AWARDS = [
   { k: 'pokerwin', t: 'Cool Like Christmas Breeze', d: 'Best poker face of the night', e: '🌬️' },
   { k: 'tunes', t: 'Human Shazam', d: 'Named the most tunes', e: '🎧' },
   { k: 'wrongtune', t: 'Tone Deaf', d: 'Buzzed in wrong the most', e: '🙉' },
+  { k: 'taboo', t: 'Word Wizard', d: 'Described the most Taboo words', e: '🗣️' },
+  { k: 'fouls', t: 'Loose Lips', d: 'Said the most banned words', e: '🤐' },
   { k: 'wobble', t: 'Absolute Jelly', d: 'Shook the most during Poker Face', e: '🍮' },
 ];
 GAMES.awards = {
@@ -780,5 +782,81 @@ GAMES.hat = {
   },
   cols(E) {
     return `<div class="tcols">${[0, 1, 2].map(t => { const T = teamInfo(E.st, t); const m = E.all().filter(p => p.team === t); return `<div class="tcol" style="--tc:${T.c}"><h3>${T.e} ${esc(T.n)}</h3>${m.map(p => E.chip(p.pid)).join('') || '<p class="muted">Nobody yet</p>'}</div>`; }).join('')}</div>`;
+  },
+};
+
+/* ================= Guyanese Taboo (team game) ================= */
+GAMES.taboo = {
+  title: 'Guyanese Taboo', tag: 'Describe it. Don’t say the banned words.', color: '#ff7a00',
+  icon: ICON('<rect x="14" y="8" width="36" height="48" rx="5"/><path d="M22 22h20M22 32h20M22 42h12"/><path d="M10 10l44 44"/>'),
+  how: ['Teams take turns. One person on the team gets a card on their phone and describes the word. Their team shouts guesses.', 'You can’t say the word or any of the 4 banned words. The other teams see the card on their phones and hit FOUL if you slip.', 'Every word your team gets = 50 points for everyone on your team. Fouls cost the describer.'],
+  options: [
+    { k: 'len', label: 'Turn length', def: 60, choices: [[45, '45 s'], [60, '60 s'], [90, '90 s']] },
+    { k: 'turns', label: 'Turns per team', def: 2, choices: [[1, '1'], [2, '2'], [3, '3']] },
+  ],
+  say: 'Guyanese Taboo! Mind your mouth.',
+  boardEvery: 999, min: 2,
+  start(E) {
+    const st = E.st, T = teamsOf(st), all = E.all();
+    // Without a sorting, split the room into 3 quick teams just for this game.
+    E.g.team = {}; all.forEach((p, i) => E.g.team[p.pid] = p.team !== undefined ? p.team : i % 3);
+    E.g.teams = [0, 1, 2].filter(t => all.some(p => E.g.team[p.pid] === t));
+    E.g.turn = 0; E.g.giverIdx = {}; E.g.tot = {}; E.g.deck = shuffle(TABOO.map((_, i) => i));
+    E.g.total = E.g.teams.length * E.opts.turns;
+    this.cue(E);
+  },
+  members(E, t) { return E.all().filter(p => E.g.team[p.pid] === t).map(p => p.pid); },
+  cue(E) {
+    if (E.g.turn >= E.g.total) return E.show({ scr: 'tbend', label: 'Final scores', end: false, nextLabel: 'Finish' });
+    const t = E.g.teams[E.g.turn % E.g.teams.length], m = this.members(E, t);
+    const gi = E.g.giverIdx[t] = ((E.g.giverIdx[t] ?? -1) + 1) % m.length, giver = m[gi];
+    E.show({ scr: 'tbcue', t, giver, label: `Turn ${E.g.turn + 1} of ${E.g.total}`, nextLabel: 'Start the clock' });
+    E.say(`${teamInfo(E.st, t) ? teamInfo(E.st, t).n : 'Team ' + (t + 1)}! ${E.name(giver)}, you’re describing. Grab your phone.`);
+  },
+  advance(E) {
+    const s0 = E.step;
+    if (s0 && s0.scr === 'tbend') return E.finish();
+    if (s0 && s0.scr === 'tbcue') return this.go(E, s0.t, s0.giver);
+    E.g.turn++; this.cue(E);
+  },
+  card(E) { if (!E.g.deck.length) E.g.deck = shuffle(TABOO.map((_, i) => i)); return E.g.deck.pop(); },
+  go(E, t, giver) {
+    E.open({ scr: 'taboo', t, giver, time: E.opts.len, music: false, ci: 1, card: this.card(E), got: [], skip: 0, foul: 0, noTally: true, label: `${this.tname(E, t)} turn`, nextLabel: 'End turn', who: E.all().map(p => p.pid) });
+    E.sfx('stamp');
+  },
+  tname(E, t) { const T = teamInfo(E.st, t); return T ? T.n : 'Team ' + (t + 1); },
+  phone(E, s, pid) {
+    if (s.scr === 'tbcue') return pid === s.giver ? { scr: 'wait', ok: true, title: 'You’re describing!', sub: 'Your card appears here when the host starts the clock.' } : { scr: 'wait', title: `${E.name(s.giver)} is describing`, sub: E.g.team[pid] === s.t ? 'Get ready to shout guesses!' : 'Get ready to catch fouls.' };
+    if (s.scr !== 'taboo' || s.mode !== 'input') return null;
+    const c = TABOO[s.card];
+    if (pid === s.giver) return { scr: 'tgive', d: c.w, b: c.b, n: s.ci };
+    if (E.g.team[pid] === s.t) return { scr: 'wait', title: 'Shout your guesses!', sub: `${E.name(s.giver)} is describing. ✓ ${s.got.length} so far` };
+    return { scr: 'tfoul', d: c.w, b: c.b, n: s.ci, who: E.name(s.giver) };
+  },
+  accept(E, s, pid, d) {
+    if (s.scr !== 'taboo' || !d || d.n !== s.ci) return false;
+    const c = TABOO[s.card];
+    if (d.k === 'got' && pid === s.giver) {
+      s.got.push(c.w); this.members(E, s.t).forEach(p => E.award(p, 50, s)); E.stat(s.giver, 'taboo'); E.sfx('ding');
+    } else if (d.k === 'skip' && pid === s.giver) { s.skip++; E.sfx('whoosh'); }
+    else if (d.k === 'foul' && E.g.team[pid] !== s.t) { s.foul++; E.award(s.giver, -50, s); E.stat(s.giver, 'fouls'); E.stat(pid, 'foulcaller'); E.sfx('bad'); E.say('Foul!'); s.lastFoul = E.name(pid); }
+    else return false;
+    s.ci++; s.card = this.card(E); E.changed(); return false;
+  },
+  tvKey: s => '|' + (s.ci || ''),
+  close(E, s) {
+    const t = s.t; E.g.tot[t] = (E.g.tot[t] || 0) + s.got.length;
+    for (const p of this.members(E, t)) E.res(p, { ok: s.got.length > 0, msg: `Your team got ${s.got.length} word${s.got.length === 1 ? '' : 's'}!` }, s);
+    E.show({ ...s, scr: 'tbsum', end: true, res: s.res, nextLabel: 'Next team' });
+    E.say(`Time! ${this.tname(E, t)} got ${s.got.length}.`); if (s.got.length) E.sfx('cheer');
+  },
+  tv(E, s) {
+    const T = teamInfo(E.st, s.t) || { n: this.tname(E, s.t), c: TEAM_DEF[s.t] ? TEAM_DEF[s.t].c : '#ff7a00', e: '' };
+    if (s.scr === 'tbcue') return `<div class="center x-taboo"><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><div class="tbz">${E.av(s.giver, 'xl')}<h2>${esc(E.name(s.giver))} is describing</h2></div><p class="muted big">Teammates shout guesses. Other teams: watch for banned words and hit FOUL on your phone.</p></div>`;
+    if (s.scr === 'tbend') { const rows = E.g.teams.map(t => ({ t, v: E.g.tot[t] || 0 })).sort((a, b) => b.v - a.v); return `<div class="center x-taboo"><h2>Taboo results</h2><div class="tstand big2">${rows.map(r => { const TI = teamInfo(E.st, r.t) || { n: this.tname(E, r.t), c: '#888', e: '' }; return `<div class="trow" style="--tc:${TI.c}"><span>${TI.e} ${esc(TI.n)}</span><b>${r.v} words</b></div>`; }).join('')}</div></div>`; }
+    const words = s.got.map(w => `<span class="tgot">✓ ${esc(w)}</span>`).join('');
+    if (s.scr === 'tbsum') return `<div class="center x-taboo"><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><h2>${s.got.length} word${s.got.length === 1 ? '' : 's'}!</h2><div class="tgots">${words}</div><p class="muted big">${s.skip} skipped · ${s.foul} foul${s.foul === 1 ? '' : 's'}</p></div>`;
+    return `<div class="center x-taboo"><div class="hteam small" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><div class="tbz">${E.av(s.giver, 'lg')}<h2>${esc(E.name(s.giver))} is describing</h2></div>
+      <div class="tcount">✓ ${s.got.length}</div><div class="tgots">${words}</div>${s.lastFoul ? `<p class="tfoulmsg">🚨 FOUL called by ${esc(s.lastFoul)}! (${s.foul})</p>` : ''}</div>`;
   },
 };

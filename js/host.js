@@ -352,7 +352,8 @@ const Host = (() => {
     const np = $('#netpill'); if (np) np.innerHTML = netPill();
     if (ST.phase === 'hub' || ST.phase === 'setup') { const l = $('#lobbyPlayers'); if (l) { l.innerHTML = lobbyPlayersHTML(); fitPlayers(); } const c = $('#pcount'); if (c) c.textContent = E.all().length; const nb = $('#nightboard'); if (nb) nb.innerHTML = nightHTML(); }
     const a = $('#answered'), s = ST.step;
-    if (a && s && s.who) {
+    if (a && s && s.who && s.noTally) a.innerHTML = '';
+    else if (a && s && s.who) {
       const who = s.who.filter(pid => P()[pid] && !P()[pid].gone);
       const n = who.filter(pid => s.ans[pid]).length;
       a.innerHTML = `<span class="acount"><b>${n}</b>/${who.length} in</span>` + who.map(pid => `<span class="aslot ${s.ans[pid] ? 'in' : ''} ${isActive(pid) ? '' : 'off'}" title="${esc(E.name(pid))}">${E.av(pid, 'sm')}</span>`).join('');
