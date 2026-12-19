@@ -1,7 +1,7 @@
 /* Jingle Jam Live — the ten new games */
 'use strict';
 GAMES.karaoke.tag = 'Someone sings. You judge.';
-GAME_ORDER.splice(0, GAME_ORDER.length, 'longgame', 'missions', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'karaoke', 'awards');
+GAME_ORDER.splice(0, GAME_ORDER.length, 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'missions', 'karaoke', 'awards');
 const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
 const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
 
@@ -207,10 +207,10 @@ GAMES.hotseat = {
 
 /* ================= Secret Missions ================= */
 GAMES.missions = {
-  title: 'Secret Missions', tag: 'Secret missions, all night.', color: '#9b5de5',
+  title: 'Secret Missions', tag: 'The Showdown. Play near the end.', color: '#9b5de5',
   icon: ICON('<path d="M10 28c0-10 10-16 22-16s22 6 22 16"/><path d="M6 30h52"/><circle cx="22" cy="42" r="7"/><circle cx="42" cy="42" r="7"/><path d="M29 42h6"/>'),
-  how: ['Play this first! Everyone gets a secret mission on their phone, like “get someone to say reindeer”.', 'Complete it sneakily during the other games. Check it any time with the 🕵️ button.', 'Later, open this game again for the Showdown: guess everyone’s mission and see who pulled it off.'],
-  options: [{ k: 'mode', label: 'Mode', def: 'auto', choices: [['auto', 'Auto'], ['deal', 'Deal new missions'], ['show', 'Showdown']] }],
+  how: ['Everyone got a secret mission on their phone the moment they joined, like “get someone to say reindeer”.', 'They’ve been doing them sneakily all party. The 🕵️ button shows yours any time.', 'Now the Showdown: guess each person’s mission, and they confess if they pulled it off.'],
+  options: [{ k: 'mode', label: 'Mode', def: 'auto', choices: [['auto', 'Showdown'], ['deal', 'Deal everyone new missions']] }],
   say: 'Secret Missions. Trust nobody.',
   boardEvery: 99,
   start(E) {

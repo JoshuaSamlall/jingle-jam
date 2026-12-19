@@ -59,6 +59,50 @@ const Host = (() => {
   function save() { clearTimeout(saveT); saveT = setTimeout(() => { ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v))); }, 400); }
   function changed() { save(); renderTV(); broadcast(); }
 
+  // Every guest gets a secret mission the moment they join, so it runs quietly all party. The Secret Missions game is the Showdown.
+  function giveMission(pid) {
+    const m = (ST.night = ST.night || {}).missions = ST.night.missions || {};
+    if (!m[pid]) m[pid] = { text: E.bank('missions', MISSIONS, 1)[0] || pick(MISSIONS), at: now() };
+  }
+  /* ---------- guest Wi-Fi (kept only on this laptop, never sent anywhere) ---------- */
+  const wifi = () => { const w = store.get('jj-wifi'); return w && w.ssid ? w : null; };
+  const wq = v => String(v).replace(/([\\;,:"])/g, '\\$1');
+  const wifiCode = w => w.sec === 'nopass' ? `WIFI:T:nopass;S:${wq(w.ssid)};;` : `WIFI:T:${w.sec || 'WPA'};S:${wq(w.ssid)};P:${wq(w.pass || '')};;`;
+  function wifiDialog() {
+    const w = wifi() || { ssid: '', pass: '', sec: 'WPA' };
+    let o = $('#wifiDlg'); if (o) o.remove();
+    o = document.createElement('div'); o.id = 'wifiDlg';
+    o.innerHTML = `<form class="wcard2"><h2>📶 Guest Wi-Fi</h2><p class="muted">Guests scan this first, then the game code. Saved only on this laptop, never online.</p>
+      <label>Wi-Fi name<input id="wfs" value="${esc(w.ssid)}" autocomplete="off" spellcheck="false" required></label>
+      <label>Password<input id="wfp" value="${esc(w.pass || '')}" autocomplete="off" spellcheck="false"></label>
+      <label>Security<select id="wfe"><option value="WPA">WPA / WPA2 / WPA3 (most home Wi-Fi)</option><option value="WEP">WEP (very old routers)</option><option value="nopass">No password</option></select></label>
+      <div class="wrow"><button type="submit" class="big go">Save</button><button type="button" class="big" id="wfprint">🖨️ Print the QR sign</button>${wifi() ? '<button type="button" class="big ghost" id="wfclear">Remove Wi-Fi</button>' : ''}<button type="button" class="big ghost" id="wfx">Close</button></div></form>`;
+    document.body.append(o);
+    $('#wfe').value = w.sec || 'WPA';
+    const read = () => ({ ssid: $('#wfs').value.trim(), pass: $('#wfp').value, sec: $('#wfe').value });
+    o.querySelector('form').onsubmit = e => { e.preventDefault(); const v = read(); if (v.ssid) store.set('jj-wifi', v); o.remove(); lastKey = ''; renderTV(); };
+    $('#wfx').onclick = () => o.remove();
+    if ($('#wfclear')) $('#wfclear').onclick = () => { store.del('jj-wifi'); o.remove(); lastKey = ''; renderTV(); };
+    $('#wfprint').onclick = () => { const v = read(); if (v.ssid) store.set('jj-wifi', v); printSign(); };
+  }
+  function printSign() {
+    const w = wifi(), url = joinUrl(ST.code), short = url.replace(/^https?:\/\//, '').replace(/\?.*/, '');
+    const win = open('', '_blank'); if (!win) return toast('Allow pop-ups to print the sign');
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Jingle Jam Live: join sign</title><style>
+      body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:28px;color:#111;text-align:center}
+      h1{font-size:44px;margin:0 0 6px}h1 b{color:#c1121f}.sub{font-size:20px;margin:0 0 22px;color:#444}
+      .steps{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}.st{border:3px solid #111;border-radius:22px;padding:20px 22px;width:330px}
+      .n{display:inline-block;background:#111;color:#fff;border-radius:50%;width:46px;height:46px;line-height:46px;font-size:26px;font-weight:800}
+      h2{font-size:28px;margin:10px 0}.qr svg{width:270px;height:270px}.big{font-size:22px;font-weight:700;word-break:break-all}.code{font-size:54px;font-weight:900;letter-spacing:.12em;color:#c1121f}
+      .muted{color:#555;font-size:17px}.foot{margin-top:22px;font-size:18px;color:#333}@media print{.noprint{display:none}}
+      button{font-size:20px;padding:12px 26px;border-radius:12px;border:0;background:#111;color:#fff;margin-top:18px;cursor:pointer}</style></head><body>
+      <h1>🎄 Jingle Jam <b>Live</b></h1><p class="sub">Grab your phone. Two quick scans and you’re in.</p><div class="steps">
+      ${w ? `<div class="st"><span class="n">1</span><h2>Join the Wi-Fi</h2><div class="qr">${qrSvg(wifiCode(w))}</div><p class="big">${esc(w.ssid)}</p>${w.sec !== 'nopass' && w.pass ? `<p class="muted">Password: <b>${esc(w.pass)}</b></p>` : ''}</div>` : ''}
+      <div class="st"><span class="n">${w ? 2 : 1}</span><h2>Join the game</h2><div class="qr">${qrSvg(url)}</div><p class="muted">or go to <b>${esc(short)}</b> and enter</p><p class="code">${esc(ST.code)}</p></div></div>
+      <p class="foot">${w ? 'No Wi-Fi? Mobile data works too. Just do step 2.' : 'Works on Wi-Fi or mobile data.'} Your secret mission pops up the moment you join. 🤫</p>
+      <button class="noprint" onclick="print()">Print</button></body></html>`);
+    win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch {} }, 400);
+  }
   /* ---------- networking ---------- */
   function onMsg(cid, m) {
     if (!m || typeof m !== 'object') return;
@@ -74,8 +118,9 @@ const Host = (() => {
         const used = Object.values(P()).map(x => x.col);
         p = P()[pid] = { name, av, col: COLORS.find(c => !used.includes(c)) || pick(COLORS), score: 0, gscore: 0, seen: now(), joined: now() };
         ST.order.push(pid); AU.sfx('pop');
+        giveMission(pid);
         if (ST.phase !== 'hub') toast(`${p.name} joined`);
-      } else { p.name = name; p.av = av; p.gone = false; }
+      } else { p.name = name; p.av = av; p.gone = false; giveMission(pid); }
       p.seen = now(); changed(); return;
     }
     if (!pid || !P()[pid]) { net.send(cid, { t: 'who' }); return; }
@@ -263,7 +308,7 @@ const Host = (() => {
   }
   function renderLive() {
     const np = $('#netpill'); if (np) np.innerHTML = netPill();
-    if (ST.phase === 'hub' || ST.phase === 'setup') { const l = $('#lobbyPlayers'); if (l) l.innerHTML = lobbyPlayersHTML(); const c = $('#pcount'); if (c) c.textContent = E.all().length; const nb = $('#nightboard'); if (nb) nb.innerHTML = nightHTML(); }
+    if (ST.phase === 'hub' || ST.phase === 'setup') { const l = $('#lobbyPlayers'); if (l) { l.innerHTML = lobbyPlayersHTML(); fitPlayers(); } const c = $('#pcount'); if (c) c.textContent = E.all().length; const nb = $('#nightboard'); if (nb) nb.innerHTML = nightHTML(); }
     const a = $('#answered'), s = ST.step;
     if (a && s && s.who) {
       const who = s.who.filter(pid => P()[pid] && !P()[pid].gone);
@@ -283,9 +328,10 @@ const Host = (() => {
   function toast(msg, big) { const t = $('#toasts'); if (!t) return; const d = document.createElement('div'); d.className = 'toast' + (big ? ' big' : ''); d.textContent = msg; t.append(d); setTimeout(() => d.remove(), 3500); }
 
   function lobbyPlayersHTML() {
-    const ps = E.all();
+    const ps = E.all().slice().sort((a, b) => b.score - a.score);
     if (!ps.length) return `<div class="empty">Waiting for players. Scan the code with your phone camera.</div>`;
-    return ps.map(p => `<button class="pchip ${isActive(p.pid) ? '' : 'off'} ${ST.kick === p.pid ? 'kick' : ''}" data-kick="${esc(p.pid)}" style="--c:${p.col}"><span class="av">${esc(p.av)}</span><span class="pn">${ST.kick === p.pid ? 'Remove?' : esc(p.name)}</span></button>`).join('');
+    const scored = ps.some(p => p.score > 0);
+    return ps.map((p, i) => `<button class="prow ${isActive(p.pid) ? '' : 'off'} ${ST.kick === p.pid ? 'kick' : ''}" data-kick="${esc(p.pid)}" style="--c:${p.col}">${scored ? `<span class="rk">${i + 1}</span>` : ''}<span class="av">${esc(p.av)}</span><span class="pn">${ST.kick === p.pid ? 'Remove?' : esc(p.name)}</span>${scored ? `<b>${fmt(p.score)}</b>` : ''}</button>`).join('');
   }
   function nightHTML() {
     const ps = E.all().filter(p => p.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -298,10 +344,13 @@ const Host = (() => {
     return `<div class="hub">
       <section class="hubgames"><h1 class="hubh">Pick a game <a href="bighustle/" target="_blank" style="font-size:.5em;vertical-align:middle;background:#f5d375;color:#1b1208;padding:.2em .6em;border-radius:.5em;text-decoration:none">💸 Big Hustle (main event) ▸</a></h1><div class="ggrid">${cards}</div></section>
       <aside class="hubside">
-        <div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>
+        ${wifi() ? `<div class="joinsteps"><div class="jstep"><span class="stepn">1 · Join the Wi-Fi</span><div class="qrbig">${qrSvg(wifiCode(wifi()))}</div><b class="ssid">${esc(wifi().ssid)}</b></div>
+          <div class="jstep"><span class="stepn">2 · Join the game</span><div class="qrbig">${qrSvg(url)}</div><b class="code">${esc(ST.code)}</b></div></div>
+          <p class="jnote">No Wi-Fi? Mobile data works too, just scan 2. Or go to <b>${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b></p>`
+        : `<div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>`}
+        <button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & print sign' : 'Add guest Wi-Fi QR & print sign'}</button>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
         <div class="lobbyPlayers" id="lobbyPlayers"></div>
-        <h2>Tonight’s standings</h2><div id="nightboard"></div>
       </aside></div>`;
   }
   function setupHTML() {
@@ -353,7 +402,15 @@ const Host = (() => {
     setTimeout(() => fitStage(false), 2700);
   }
   // Shrink a scene that is taller than the stage so nothing is ever cut off on the TV.
+  // Squeeze the hub's player list (more columns, smaller chips) until everyone fits.
+  function fitPlayers() {
+    const l = $('#lobbyPlayers'); if (!l) return;
+    l.classList.remove('dense', 'denser');
+    if (l.scrollHeight > l.clientHeight + 2) l.classList.add('dense');
+    if (l.scrollHeight > l.clientHeight + 2) l.classList.add('denser');
+  }
   function fitStage(reset) {
+    fitPlayers();
     const st = $('#stage'); if (!st) return;
     const root = st.firstElementChild; if (!root || root.id === 'timer' || ST.phase === 'hub' || root.classList.contains('doodle') || root.classList.contains('x-photos')) return;
     if (matchMedia('(max-aspect-ratio:1/1)').matches) { root.style.zoom = ''; return; }
@@ -389,6 +446,7 @@ const Host = (() => {
     }
     switch (t.dataset.act) {
       case 'next': return next();
+      case 'wifi': return wifiDialog();
       case 'pause': return togglePause();
       case 'time': return addTime(15);
       case 'end': return endGame();
@@ -399,7 +457,7 @@ const Host = (() => {
     }
   }
   function onKey(e) {
-    if (e.target.closest('input,textarea')) return;
+    if (e.target.closest('input,textarea,select,#wifiDlg')) return;
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight') { e.preventDefault(); next(); }
     else if (e.key === 'p') togglePause();
     else if (e.key === 'f') onClick({ target: { closest: () => ({ dataset: { act: 'fs' } }) } });
@@ -431,10 +489,12 @@ const Host = (() => {
       <details class="howto"><summary>How to host (read me before the party)</summary><ol>
         <li>Plug the laptop into the TV, open <b>joshuasamlall.github.io/jingle-jam</b> in Chrome or Edge, and turn the sound up.</li>
         <li>Click <b>Start a new game night</b>, then press <b>F</b> for full screen.</li>
+        <li><b>Before guests arrive:</b> click <b>📶 Add guest Wi-Fi QR</b> on the game menu, type your Wi-Fi name and password (kept only on this laptop), and print the sign. Guests scan step 1 for Wi-Fi, then step 2 for the game. Print after starting the night, and use <b>Resume room</b> if you refresh, so the code on the sign stays right.</li>
         <li>Guests point their phone camera at the QR code on the TV, or open the same site and type the 4-letter code. No app, no sign-up.</li>
         <li>Click a game, pick its options, and press <b>Space</b> to start. Space (or the yellow button) moves to the next screen. <b>P</b> pauses, <b>M</b> turns music on or off.</li>
         <li>Press <b>End game</b> whenever you want to switch games. Scores carry across the whole night.</li>
-        <li><b>Best order:</b> start with <b>The Long Game</b> and <b>Secret Missions</b> (they run all night), mix the rest, open Secret Missions again for the Showdown, and finish with the <b>Awards Ceremony</b>.</li>
+        <li>Every guest gets a <b>secret mission</b> on their phone the moment they join. It runs quietly all party.</li>
+        <li><b>Best order:</b> start with <b>The Long Game</b>, mix the rest, play <b>Secret Missions</b> near the end for the Showdown, and finish with the <b>Awards Ceremony</b>.</li>
         <li>Sleigh Race and Poker Face use the phone’s motion sensor. On iPhone, guests tap the button and allow motion access when asked.</li>
         <li>If the page closes or refreshes, open the site again and press <b>Resume room</b>. Everyone keeps their spot and score (for 12 hours).</li>
         <li>Keep the laptop plugged in and set it not to sleep. Phones need internet (Wi-Fi or data). For karaoke, play the song on YouTube from any device.</li>

@@ -87,8 +87,18 @@ const Player = (() => {
     const v = view, m = v.me;
     return `<div class="ptop" style="--c:${m.col}"><span class="ptav">${esc(m.av)}</span><span class="pnm">${esc(m.name)}</span>${m.mission ? '<button class="mbtn" id="mbtn" aria-label="My secret mission">🕵️</button>' : ''}<span class="pdot ${status === 'open' ? 'ok' : 'bad'}"></span><span class="psc"><b>${fmt(m.score)}</b> pts · #${m.rank}</span></div>${v.input && deadline ? `<div class="ptimer"><i id="ptbar"></i></div>` : ''}`;
   }
+  // First time a mission arrives (right after joining), pop it up. After that, the 🕵️ button shows it.
+  function showMission(first) {
+    const m = view && view.me && view.me.mission; if (!m) return;
+    let o = $('#mover'); if (o) o.remove();
+    o = document.createElement('div'); o.id = 'mover';
+    o.innerHTML = `<div class="mcard"><small>🕵️ Your secret mission</small><p>${esc(m)}</p>${first ? '<span class="mnote">Do it sneakily during the party. Nobody else can see this. Tap 🕵️ at the top any time to see it again.</span>' : ''}<button class="big go">${first ? 'Mission accepted 🤫' : 'Hide it'}</button></div>`;
+    document.body.append(o); o.onclick = () => o.remove();
+    if (first) buzz(60);
+  }
   function render() {
     const v = view; if (!v) return;
+    if (v.me && v.me.mission && store.get('jj-mseen') !== room + v.me.mission) { store.set('jj-mseen', room + v.me.mission); setTimeout(() => showMission(true), 400); }
     const k = [v.scr, v.sid, JSON.stringify(v.answered ?? null), v.title, v.sub, v.msg, v.d, v.pick, v.grank, v.n, v.final].join('|');
     if (k === key && $('.pbody')) { const t = $('.ptop'); if (t) t.outerHTML = topbar().replace(/<div class="ptimer">.*$/, ''); return; }
     key = k;
@@ -229,7 +239,7 @@ const Player = (() => {
     }
   };
   document.addEventListener('click', e => {
-    if (e.target.closest('#mbtn')) { const m = view && view.me && view.me.mission; if (!m) return; let o = $('#mover'); if (o) { o.remove(); return; } o = document.createElement('div'); o.id = 'mover'; o.innerHTML = `<div class="mcard"><small>🕵️ Your secret mission</small><p>${esc(m)}</p><button class="big go">Hide it</button></div>`; document.body.append(o); o.onclick = () => o.remove(); }
+    if (e.target.closest('#mbtn')) { if ($('#mover')) { $('#mover').remove(); return; } showMission(false); }
   });
   function bind(v) {
     $$('.ptile').forEach(b => b.onclick = () => act(+b.dataset.i));
