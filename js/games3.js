@@ -758,7 +758,7 @@ GAMES.tune = {
   secret(E, s) {
     if (!s || s.idx === undefined) return null;
     const x = TUNES[s.idx];
-    return { text: `Now playing: “${x.t}” by ${x.a}`, link: spLink(x), linkText: 'Open on YouTube', acts: [['replay', '↺ Restart the song'], ['stop', '⏸ Stop the music']] };
+    return { text: `Now playing: “${x.t}” by ${x.a}`, acts: [['replay', '↺ Restart the song'], ['stop', '⏸ Stop the music']] };
   },
   hostAct(E, op) { if (op === 'replay') SPOT.again(); if (op === 'stop') SPOT.pause(); },
   key(E, s, k) { if (k === 'r') { SPOT.again(); return true; } return false; },
