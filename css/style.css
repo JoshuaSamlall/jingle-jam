@@ -811,3 +811,11 @@ body.remote{overflow:auto}
 .prrow{display:flex;align-items:center;gap:.8rem;padding:.35rem 1.2rem;border-radius:1rem;background:#fff1}
 .prrow.win{background:#ff9f1c33;box-shadow:inset 0 0 0 2px #ff9f1c}
 .prrow.bust{opacity:.75;background:#ff4d6d22}.prrow.bust b{text-decoration:line-through}
+/* v4.3: arrival screen always fits the screen height (sizes follow vh, not rem) */
+.arrive{padding:3vh 3vw;overflow:hidden}
+.aqr{gap:2.4vh;max-height:94vh}
+.ajs{gap:.8vh;padding:1.6vh 1.8vh;border-radius:2vh}
+.ajs span{font-size:3vh;line-height:1.1}
+.ajs .qrbig{width:min(36vh,24vw);padding:.8vh;border-radius:1.2vh}
+.ajs:not(.main) .qrbig{width:min(18vh,14vw)}
+.ajs b{font-size:2.6vh;line-height:1.1}.ajs b.code{font-size:7vh}.ajs small{font-size:1.9vh}
