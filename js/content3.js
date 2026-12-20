@@ -597,3 +597,59 @@ TABOO.push(
   { w: 'Guyana Amazon Warriors', b: ['Cricket', 'CPL', 'Team', 'T20'] }, { w: 'Clive Lloyd', b: ['Cricket', 'Captain', 'West Indies', 'Legend'] }, { w: 'Shivnarine Chanderpaul', b: ['Cricket', 'Batsman', 'Unorthodox', 'West Indies'] },
   { w: 'Rupununi Rodeo', b: ['Lethem', 'Easter', 'Cowboys', 'Bull'] }, { w: 'Seawall bandstand', b: ['Kingston', 'Seawall', 'Music', 'Georgetown'] }, { w: 'Guyana dollar', b: ['Money', 'Currency', 'Note', 'Bill'] },
 );
+
+// Emoji Decoder clue labels (shown up front) and extra accepted spellings.
+const EMOJI_KIND = {
+  'Pepperpot': 'Guyanese Christmas dish', 'Black cake': 'Guyanese Christmas treat', 'Garlic pork': 'Guyanese Christmas dish', 'Cook-up rice': 'Guyanese dish', 'Pine tart': 'Guyanese pastry', 'Cheese straws': 'Guyanese party snack',
+  'The Seawall': 'Georgetown hangout spot', 'Kaieteur Falls': 'Guyanese landmark', 'Stabroek Market': 'Georgetown landmark', 'Demerara sugar': 'famous Guyanese export', 'Demerara Harbour Bridge': 'Guyanese landmark',
+  'GPL blackout': 'everyday Guyanese problem', 'Minibus': 'way to get around Georgetown', 'Rum shop': 'Guyanese hangout spot', 'Jumbie': 'Guyanese folklore creature', 'Long Lady': 'Guyanese folklore figure', 'Sorrel': 'Guyanese Christmas drink', 'Ginger beer': 'Guyanese Christmas drink',
+  'Roti and curry': 'Guyanese meal', 'Bake and saltfish': 'Guyanese breakfast', 'Metemgee': 'Guyanese one-pot dish', 'Phagwah': 'Guyanese holiday', 'Diwali': 'Guyanese holiday', 'Mashramani': 'Guyanese holiday',
+  'West Indies cricket': 'Caribbean obsession', 'Hoatzin': 'Guyana’s national bird', 'Giant water lily': 'Guyana’s national flower', 'Ole talk': 'Guyanese pastime', 'Christmas house cleaning': 'Guyanese Christmas tradition'
+};
+const EMOJI_ALIAS = {
+  'Pepperpot': 'pepper pot|peppa pot', 'Black cake': 'blackcake|fruit cake|rum cake|black cakes', 'Garlic pork': 'garlic porc', 'Cook-up rice': 'cook up|cookup|cookup rice|cook-up', 'Pine tart': 'pine tarts|pineapple tart|pine pastry|pine tat', 'Cheese straws': 'cheese straw|cheese sticks',
+  'The Seawall': 'sea wall|seawalls|georgetown seawall', 'Kaieteur Falls': 'kaieteur|kaiteur|kaieteur fall|kaietuer falls', 'Stabroek Market': 'stabroek|stabroek market clock|stabroeck market', 'Demerara sugar': 'demerara|brown sugar|sugar', 'Demerara Harbour Bridge': 'harbour bridge|harbor bridge|demerara bridge|dhb|demerara harbor bridge',
+  'GPL blackout': 'blackout|black out|current gone|light gone|power outage|power cut|gpl|current cut', 'Minibus': 'mini bus|bus|route taxi|music bus', 'Rum shop': 'rumshop|rum shop lime|bar', 'Jumbie': 'jumbi|jumby|ghost|dutchman|old higue|ol higue', 'Long Lady': 'long lady masquerade|stilt walker|stilts|mother sally|mudda sally', 'Sorrel': 'sorrel drink|sorel|sorrell', 'Ginger beer': 'gingerbeer|ginger bear',
+  'Roti and curry': 'roti|curry and roti|roti curry|curry', 'Bake and saltfish': 'bakes and saltfish|bake and salt fish|bake an saltfish|saltfish and bake|fry bake and saltfish', 'Metemgee': 'mettagee|metagee|metemgie|mettegee|metegee|metem gee', 'Phagwah': 'holi|phagwa|fagwah', 'Diwali': 'deepavali|divali|deepawali', 'Mashramani': 'mash|mashramani day|republic day',
+  'West Indies cricket': 'west indies|windies|cricket|wi cricket|cpl', 'Hoatzin': 'canje pheasant|stinky bird|hoatzin bird', 'Giant water lily': 'water lily|lily|victoria amazonica|victoria regia|lily pad', 'Ole talk': 'old talk|gaff|gaffing|gossip|ol talk', 'Christmas house cleaning': 'christmas cleaning|house cleaning|cleaning|christmas clean up|changing curtains|new curtains',
+  'Hot Hot Hot': 'hot hot|hot', 'Dollar Wine': 'dollar wine|one dollar wine', 'Big Truck': 'big truck|truck', 'Savannah Grass': 'savanna grass|savannah', 'Electric Avenue': 'electric ave', 'Baby Come Back': 'baby come back to me',
+  'Sugar Bum Bum': 'sugar bum|sugar bumbum|sugar bum bum bum', 'Follow the Leader': 'follow d leader|follow de leader', 'Tiny Winey': 'tiny wine|tiny winey', 'Famalay': 'family|famaly|famalai', 'I Don’t Wanna Dance': 'i dont want to dance|dont wanna dance|i don t wanna dance', 'Rum Till I Die': 'rum til i die|rum till i dead|rum till ah dead',
+  'All I Want for Christmas Is You': 'all i want for christmas', 'Rudolph the Red-Nosed Reindeer': 'rudolph|rudolf|rudolph red nose reindeer', 'Frosty the Snowman': 'frosty', 'Grandma Got Run Over by a Reindeer': 'grandma got run over', 'I Saw Mommy Kissing Santa Claus': 'i saw mommy kissing santa|mommy kissing santa', 'Baby, It’s Cold Outside': 'baby its cold outside|its cold outside',
+  'Let It Snow! Let It Snow! Let It Snow!': 'let it snow', 'The Christmas Song (Chestnuts Roasting)': 'chestnuts roasting on an open fire|chestnuts roasting|christmas song', 'Santa Claus Is Comin’ to Town': 'santa claus is coming to town|santa is coming to town', 'I’ll Be Home for Christmas': 'ill be home for christmas|home for christmas', 'Rockin’ Around the Christmas Tree': 'rocking around the christmas tree', 'Hark! The Herald Angels Sing': 'hark the herald angels sing|herald angels', 'Have Yourself a Merry Little Christmas': 'merry little christmas', 'I Want a Hippopotamus for Christmas': 'hippopotamus for christmas|hippo for christmas',
+  'How the Grinch Stole Christmas': 'the grinch|grinch', 'National Lampoon’s Christmas Vacation': 'christmas vacation|national lampoons christmas vacation', 'It’s a Wonderful Life': 'its a wonderful life|wonderful life', 'The Muppet Christmas Carol': 'muppets christmas carol|christmas carol|a christmas carol', 'The Nightmare Before Christmas': 'nightmare before christmas', 'Miracle on 34th Street': 'miracle on 34th st|miracle on thirty fourth street', 'The Santa Clause': 'santa clause|santa claus', 'Jingle All the Way': 'jingle all the way'
+};
+
+// Guyanese Price is Right. Every price comes from a news report or official page (src). "when" says how old it is.
+// u: unit shown next to the guess box. e: emoji for the TV.
+const PRICES = [
+  { e: '👵💵', q: 'Monthly old age pension in Budget 2026', n: 46000, u: 'G$ a month', when: '2026', src: 'Guyana Chronicle, Jan 2026' },
+  { e: '💸🇬🇾', q: 'The national cash grant, per adult', n: 100000, u: 'G$', when: '2026', src: 'DPI Guyana, Mar 2026' },
+  { e: '🧓🚌', q: 'Pensioners’ yearly transportation grant in Budget 2026', n: 20000, u: 'G$', when: '2026', src: 'iNews Guyana, Jan 2026' },
+  { e: '🤲📄', q: 'Monthly public assistance payment in Budget 2026', n: 25000, u: 'G$ a month', when: '2026', src: 'Guyana Times, Jan 2026' },
+  { e: '🧾👷', q: 'Private-sector minimum wage, per month', n: 60000, u: 'G$ a month', when: 'Dec 2025', src: 'Kaieteur News, Dec 2025' },
+  { e: '⛽', q: 'A litre of gasoline at GUYOIL after the March 2026 hike', n: 190, u: 'G$ a litre', when: 'Mar 2026', src: 'Kaieteur News, 30 Mar 2026' },
+  { e: '🥚🥚🥚', q: 'A tray of eggs at the market', n: 1550, u: 'G$ a tray', when: 'Mar 2026', approx: true, src: 'Guyana Chronicle, Mar 2026 ($1,500 to $1,600)' },
+  { e: '🍗', q: 'A pound of meat or chicken at the market', n: 490, u: 'G$ a pound', when: 'Mar 2026', approx: true, src: 'Guyana Chronicle, Mar 2026 ($480 to $500)' },
+  { e: '🥬', q: 'A parcel of celery at the market', n: 200, u: 'G$ a parcel', when: 'Mar 2026', src: 'Guyana Chronicle, Mar 2026' },
+  { e: '🍅📈', q: 'A pound of tomatoes at Stabroek at the June 2025 peak', n: 550, u: 'G$ a pound', when: 'Jun 2025', src: 'Village Voice News, Jun 2025' },
+  { e: '🥬📈', q: 'A pound of cabbage when prices soared', n: 400, u: 'G$ a pound', when: 'Jun 2025', src: 'Village Voice News, Jun 2025' },
+  { e: '🍇🎄', q: 'A pound of grapes at Christmas', n: 1100, u: 'G$ a pound', when: 'Dec 2025', src: 'Kaieteur News, Nov 2025' },
+  { e: '🍎', q: 'ONE apple at Christmas time', n: 260, u: 'G$', when: 'Dec 2025', src: 'Kaieteur News, Nov 2025' },
+  { e: '🫚🍺', q: 'A pound of ginger for your Christmas ginger beer', n: 700, u: 'G$ a pound', when: 'Dec 2025', src: 'Kaieteur News, Nov 2025' },
+  { e: '🚕😤', q: 'A short-drop hire car, a trip that used to cost $400', n: 800, u: 'G$', when: 'Dec 2025', src: 'Kaieteur News, Dec 2025' },
+  { e: '🪪🚗', q: 'Application fee for a new driver’s licence', n: 4500, u: 'G$', when: 'now', src: 'Guyana Revenue Authority' },
+  { e: '💍📜', q: 'A marriage licence fee', n: 6000, u: 'G$', when: '2012', src: 'Kaieteur News, Feb 2012' },
+  { e: '🥃👑', q: 'One bottle of DDL’s 50-year-old Golden Jubilee rum', n: 500000, u: 'G$', when: '2016', src: 'Guyana Chronicle / Kaieteur News, 2016' },
+  { e: '🏡🤫', q: 'Price per square foot paid for the Pradoville 2 house lots (market value was about $2,250)', n: 114, u: 'G$ per sq ft', when: '2015 report', src: 'Kaieteur News, Oct 2015' },
+  { e: '⛺💰', q: 'ONE rented tent that Kaieteur News called a boondoggle', n: 10500000, u: 'G$', when: '2020', src: 'Kaieteur News, Sep 2020' },
+  { e: '🌉', q: 'The new Demerara River Bridge project', n: 318, u: 'US$ million', when: '2023', src: 'OilNOW' },
+  { e: '💡🔌', q: 'GPL home electricity, per kWh (over 75 kWh)', n: 43.43, u: 'G$ per kWh', when: 'since 2021', src: 'GPL rates page' },
+  { e: '🦆🎄', q: 'A pound of duck at Christmas', n: 800, u: 'G$ a pound', when: 'Dec 2022', approx: true, src: 'Kaieteur News, Nov 2022' },
+  { e: '🐐', q: 'A pound of mutton at Stabroek Market', n: 1350, u: 'G$ a pound', when: '2023', src: 'DPI Guyana, Jul 2023' },
+  { e: '🐄', q: 'A pound of beef at Stabroek Market', n: 680, u: 'G$ a pound', when: '2023', src: 'DPI Guyana, Jul 2023' },
+  { e: '🥚', q: 'ONE local white egg at Stabroek Market', n: 45, u: 'G$', when: '2023', src: 'DPI Guyana, Jul 2023' },
+  { e: '💧✈️', q: 'A Kaieteur Falls day tour by plane, per person', n: 375, u: 'US$', when: '2026', src: 'Travel the Guianas tour listing' },
+  { e: '🏎️🎟️', q: 'A Sunday grandstand ticket for the Guyana Grand Prix (pre-sale)', n: 39, u: 'US$', when: '2026', src: 'Kaieteur News, May 2026' },
+  { e: '🫛', q: 'A bundle of bora at the market at Christmas', n: 200, u: 'G$ a bundle', when: 'Dec 2022', src: 'Guyana Chronicle, Dec 2022' },
+  { e: '🏛️💰', q: 'Guyana’s whole Budget 2026', n: 1558, u: 'G$ billion', when: '2026', src: 'Guyana Times, Jan 2026 ($1.558 trillion)' }
+];

@@ -789,9 +789,25 @@ body.remote{overflow:auto}
 .troll{background:color-mix(in srgb,var(--tc) 35%,#000d);border:3px solid var(--tc);border-radius:1.4rem;padding:.6rem 1.2rem;display:grid;gap:.2rem;max-width:33vw;box-shadow:0 1rem 2rem #000a}
 .troll b{font-family:var(--disp);font-weight:400;font-size:1.8rem}.troll span{font-size:1.15rem;font-weight:800;line-height:1.3}
 @keyframes rollIn{from{transform:translateY(150%);opacity:0}}@keyframes rollOut{to{transform:translateY(150%);opacity:0}}
-#autobar{position:fixed;left:50%;bottom:6rem;transform:translateX(-50%);z-index:45;background:#000c;border:2px solid var(--gold);color:var(--gold);font-family:var(--disp);font-size:1.8rem;padding:.4rem 1.4rem;border-radius:2rem;pointer-events:none}
+#autobar{position:fixed;left:2rem;bottom:1.3rem;z-index:45;background:#000c;border:2px solid var(--gold);color:var(--gold);font-family:var(--disp);font-size:1.8rem;padding:.4rem 1.4rem;border-radius:2rem;pointer-events:none}
 .tagcard{display:grid;gap:8px;background:#ffffff10;border:2px dashed #ffc94a88;border-radius:14px;padding:12px;margin:10px 0;text-align:left}
 .tagcard b{font-size:18px;color:var(--gold)}.tagcard small{font-size:14px;color:#ddd;line-height:1.35}.tagrow{display:flex;gap:8px}.tagrow .big{flex:1}
 .tagcard .big.rec{background:#e63946;color:#fff;animation:pulse .6s infinite}
 #tagbox2{padding:10px 14px 0}
 .tagcard .recbtn{background:#ffc94a;color:#1b1208}
+/* Emoji Decoder typed */
+.emo .cat{font-size:2.2rem}
+.eclue{margin:1.2rem auto 0;font-size:2.4rem;font-weight:800;color:#fff6;padding:.6rem 1.6rem;border-radius:1rem;border:2px dashed #fff3;display:inline-block}
+.eclue.on{color:#fee440;border:2px solid #fee440;background:#fee44018;animation:bigIn .7s cubic-bezier(.2,1.5,.4,1) both}
+.eans{font-size:4.6rem;color:#fee440;margin:.4rem 0 1rem;animation:bigIn .8s cubic-bezier(.2,1.5,.4,1) both}
+.ewrong{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;justify-content:center;margin-top:1.2rem;font-size:1.6rem;color:#fffa}
+.ewrong span{display:inline-flex;align-items:center;gap:.5rem}
+.pclue{font-size:1.25rem;font-weight:800;color:#fee440;margin:.4rem 0 0;min-height:1.4em}
+/* Price is Right GY */
+.pr .qprompt{max-width:60rem;margin-inline:auto}
+.prans{display:flex;align-items:baseline;justify-content:center;gap:.8rem;margin:.6rem 0 1rem;color:#ff9f1c}
+.prans b{font-size:6rem;line-height:1}.prans small{font-size:2.4rem;font-weight:800}.prans span{font-size:1.8rem;color:#fffa}
+.prlist{display:flex;flex-direction:column;gap:.5rem;align-items:center;font-size:1.7rem}
+.prrow{display:flex;align-items:center;gap:.8rem;padding:.35rem 1.2rem;border-radius:1rem;background:#fff1}
+.prrow.win{background:#ff9f1c33;box-shadow:inset 0 0 0 2px #ff9f1c}
+.prrow.bust{opacity:.75;background:#ff4d6d22}.prrow.bust b{text-decoration:line-through}

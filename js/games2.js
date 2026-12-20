@@ -45,29 +45,99 @@ GAMES.closest = {
   after(E, s) { if (s.scr === 'numReveal') { const el = $('#numAns'); setTimeout(() => countUp(el, 0, +el.dataset.to, 1500), 200); } }
 };
 
-/* ================= 7. Emoji Decoder ================= */
+/* ================= 7. Emoji Decoder (typed answers) ================= */
+// Every accepted spelling of an answer: the title, the title without brackets or punctuation tails, plus aliases.
+function emojiAnswers(title) {
+  const out = [title], base = title.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  if (base !== title) out.push(base);
+  const m = title.match(/\(([^)]+)\)/); if (m) out.push(m[1]);
+  const cut = title.split(/[!?,:]/)[0].trim(); if (cut && cut !== title && cut.split(' ').length > 1) out.push(cut);
+  if (typeof EMOJI_ALIAS !== 'undefined' && EMOJI_ALIAS[title]) out.push(...EMOJI_ALIAS[title].split('|'));
+  return out;
+}
+function emojiMatch(guess, title) {
+  const g = norm(guess).replace(/\bxmas\b/g, 'christmas'); if (!g) return 0;
+  let best = 0;
+  for (const a of emojiAnswers(title)) {
+    const t = norm(a); if (!t) continue;
+    if (t.length >= 4 && (` ${g} `).includes(` ${t} `)) return 2; // "it's hot hot hot" counts
+    best = Math.max(best, matches(g, t));
+    if (best === 2) return 2;
+  }
+  return best;
+}
+function emojiClue(title) {
+  const words = norm(title.replace(/\s*\(.*?\)\s*/g, ' ')).split(' ').filter(Boolean);
+  const first = title.replace(/^(the|a|an)\s+/i, '').trim()[0].toUpperCase();
+  return `${words.length} ${words.length === 1 ? 'word' : 'words'} · starts with “${first}”`;
+}
 GAMES.emoji = {
-  title: 'Emoji Decoder', tag: 'Name the song or movie in emojis.', color: '#fee440',
+  title: 'Emoji Decoder', tag: 'Guyanese things, soca, Christmas.', color: '#fee440',
   icon: ICON('<circle cx="32" cy="32" r="22"/><path d="M22 38c4 6 16 6 20 0"/><circle cx="24" cy="27" r="2" fill="currentColor"/><circle cx="40" cy="27" r="2" fill="currentColor"/>'),
-  how: ['An emoji puzzle appears on the TV: Guyanese food and places, Caribbean songs, Christmas classics.', 'Pick the matching answer on your phone before the timer runs out.', 'Everyone who gets it right scores the same. Streaks earn bonus points.'],
+  how: ['An emoji puzzle appears on the TV with a clue: what kind of thing it is.', 'Type your answer on your phone. Spelling doesn’t have to be perfect.', 'Stuck? A second clue pops up by itself halfway through: how many words and the first letter.', 'Everyone who gets it scores 500. No rush, no speed points.'],
   options: [
     { k: 'cats', label: 'Categories', multi: true, def: ['guyana', 'soca', 'xsongs', 'xmovies'], choices: [['guyana', 'Guyanese things'], ['soca', 'Caribbean songs'], ['xsongs', 'Christmas songs'], ['xmovies', 'Christmas movies'], ['movies', 'Movies'], ['songs', 'Pop songs'], ['tv', 'TV shows']] },
-    { k: 'time', label: 'Answer time', def: 20, choices: [[15, '15 s'], [20, '20 s'], [30, '30 s']] }
+    { k: 'time', label: 'Answer time', def: 35, choices: [[25, '25 s'], [35, '35 s'], [45, '45 s']] }
   ],
-  say: 'Emoji Decoder! Translate the hieroglyphics.',
+  say: 'Emoji Decoder! Translate the hieroglyphics. Type what you think it is.',
   boardEvery: 6,
   start(E) { E.g.n = 0; this.advance(E); },
   advance(E) {
     const cats = E.opts.cats.filter(c => EMOJI[c]);
     const pool = cats.flatMap(c => EMOJI[c].map(x => [c, x]));
     const [cat, item] = E.bank('emoji', pool, 1)[0];
-    const decoys = shuffle(EMOJI[cat].filter(x => x[1] !== item[1])).slice(0, 3).map(x => x[1]);
     E.g.n++;
-    MC.open(E, { prompt: 'Name that ' + EMOJI_NAMES[cat], big: item[0], choices: [item[1], ...decoys], correct: 0, time: E.opts.time, label: `Puzzle ${E.g.n}` });
+    const kind = (typeof EMOJI_KIND !== 'undefined' && EMOJI_KIND[item[1]]) || EMOJI_NAMES[cat];
+    const s = { scr: 'emo', big: item[0], answer: item[1], kind, clue2: emojiClue(item[1]), hint2: false, time: E.opts.time, label: `Puzzle ${E.g.n}`, nextLabel: 'Reveal now',
+      ph: { scr: 'text', big: item[0], prompt: `It’s a ${kind}. What is it?`, max: 40, hint: 'Type your answer', clue: '' } };
+    E.open(s);
+    // the second clue arrives by itself, no penalty
+    E.later(() => { s.hint2 = true; s.ph = { ...s.ph, clue: '💡 ' + s.clue2 }; E.sfx('pop'); E.changed(); }, Math.round(E.opts.time * 450));
   },
-  validate: MC.validate,
-  close(E, s) { MC.close(E, s, { base: 500, speed: 0 }); },
-  tv: MC.tv
+  tvKey(s) { return (s.hint2 ? 'h' : '') + (s.right ? s.right.length : ''); },
+  validate(E, s, pid, d) { const t = String(d && d.text !== undefined ? d.text : d || '').trim().slice(0, 40); return t ? t : null; },
+  close(E, s) {
+    const right = [], close = [], wrong = [];
+    for (const p of s.who) {
+      const a = s.ans[p]; if (!a) { E.res(p, { ok: false, msg: `It was “${s.answer}”` }, s); continue; }
+      const m = emojiMatch(a.v, s.answer);
+      if (m === 2) { right.push(p); E.award(p, 500, s); E.stat(p, 'emoji'); E.res(p, { ok: true, msg: `Yes! “${s.answer}”` }, s); }
+      else { (m === 1 ? close : wrong).push(p); E.res(p, { ok: false, msg: `It was “${s.answer}”. ${m === 1 ? 'So close! The host can still give it to you.' : ''}` }, s); }
+    }
+    E.show({ ...s, scr: 'emoReveal', nextLabel: 'Next puzzle', right, close, wrong, end: true, res: s.res, ph: null });
+    E.sfx(right.length ? 'reveal' : 'bad');
+    E.say(right.length ? `It was ${s.answer}! ${right.length === 1 ? E.name(right[0]) + ' got it.' : right.length + ' people got it.'}` : `Nobody! It was ${s.answer}.`);
+    E.auto(9000);
+  },
+  // Host remote only: the answer during the puzzle, and buttons to accept near-misses after the reveal.
+  secret(E, s) {
+    if (!s || !s.answer) return null;
+    if (s.scr === 'emo') {
+      const typed = Object.entries(s.ans).map(([p, a]) => `${E.name(p)}: “${a.v}”${emojiMatch(a.v, s.answer) === 2 ? ' ✓' : ''}`).join(' · ');
+      return { text: `Answer: “${s.answer}”. ${typed ? 'So far: ' + typed : 'No answers yet.'}` };
+    }
+    const miss = [...(s.close || []), ...(s.wrong || [])].filter(p => s.ans[p] && !s.right.includes(p));
+    return { text: `Answer: “${s.answer}”. ${miss.length ? 'Tap a guess to count it as right (+500).' : 'Nothing to fix.'}`, acts: miss.slice(0, 10).map(p => ['ok:' + p, `✓ ${E.name(p)}: “${s.ans[p].v}”`]) };
+  },
+  hostAct(E, op) {
+    const s = E.step; if (!s || s.scr !== 'emoReveal' || !op.startsWith('ok:')) return;
+    const p = op.slice(3); if (!s.ans[p] || s.right.includes(p)) return;
+    s.right.push(p); s.close = s.close.filter(x => x !== p); s.wrong = s.wrong.filter(x => x !== p);
+    E.award(p, 500, s); E.stat(p, 'emoji'); E.res(p, { ok: true, msg: `The host gave it to you! “${s.answer}”` }, s);
+    E.sfx('ding'); E.changed();
+  },
+  tv(E, s) {
+    if (s.scr === 'emo') {
+      const n = Object.keys(s.ans).length;
+      return `<div class="q emo"><div class="cat">It’s a ${esc(s.kind)}</div><div class="qbig">${esc(s.big)}</div>
+        <div class="eclue ${s.hint2 ? 'on' : ''}">${s.hint2 ? '💡 ' + esc(s.clue2) : 'Second clue coming soon…'}</div>
+        <p class="muted big">Type your answer on your phone · <b>${n}</b> in</p></div>`;
+    }
+    const wrongShown = [...s.close, ...s.wrong].slice(0, 6);
+    return `<div class="q reveal emo"><div class="qbig sm">${esc(s.big)}</div><h2 class="eans">${esc(s.answer)}</h2>
+      <div class="gotit">${s.right.length ? 'Got it: ' + s.right.map(p => `<span class="pts">${E.av(p, 'sm')}+500</span>`).join('') : '<span class="muted">Nobody cracked it</span>'}</div>
+      ${wrongShown.length ? `<div class="ewrong">${wrongShown.map(p => `<span>${E.av(p, 'sm')} “${esc(s.ans[p].v)}”</span>`).join('')}</div>` : ''}</div>`;
+  }
 };
 
 /* ================= 8. Order Up ================= */

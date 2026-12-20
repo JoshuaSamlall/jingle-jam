@@ -154,7 +154,7 @@ const Player = (() => {
     if (v.me && v.me.mission && !mSeen && store.get(PKEY + '-mseen') !== v.me.mission) { mSeen = true; store.set(PKEY + '-mseen', v.me.mission); setTimeout(() => showMission(true), 400); }
     const k = [v.scr, v.sid, JSON.stringify(v.answered ?? null), v.title, v.sub, v.msg, v.d, v.pick, v.grank, v.n, v.final, v.pend, v.pk].join('|');
     if (v.me && v.me.vt === false && myVoice()) sendVoice();
-    if (k === key && $('.pbody')) { const t = $('.ptop'); if (t) t.outerHTML = topbar().replace(/<div class="ptimer">.*$/, ''); return; }
+    if (k === key && $('.pbody')) { const pc = $('#pclue'); if (pc && pc.textContent !== (v.clue || '')) { pc.textContent = v.clue || ''; buzz(40); } const t = $('.ptop'); if (t) t.outerHTML = topbar().replace(/<div class="ptimer">.*$/, ''); return; }
     key = k;
     app().innerHTML = `<div class="pscreen">${topbar()}<div class="pbody scr-${esc(v.scr)}">${body(v)}</div></div>`;
     bind(v);
@@ -187,7 +187,7 @@ const Player = (() => {
         return `<div class="pq"><p class="pprompt">${esc(v.prompt)}</p></div><form class="pform" id="pf"><div class="numrow"><input id="pin" inputmode="decimal" type="text" placeholder="Your guess" autocomplete="off" pattern="[0-9.,\\-]*">${v.unit ? `<span class="unit">${esc(v.unit)}</span>` : ''}</div><button class="big go">Lock it in</button></form>`;
       case 'text':
         if (v.answered !== null && v.answered !== undefined) return answeredView('Submitted!', `“${v.answered}”`);
-        return `<div class="pq"><p class="pprompt">${esc(v.prompt)}</p></div><form class="pform" id="pf"><textarea id="pin" maxlength="${v.max || 40}" rows="2" placeholder="${esc(v.hint || 'Type here')}" autocapitalize="sentences"></textarea><div class="cc"><span id="ccn">0</span>/${v.max || 40}</div><button class="big go">Submit</button><p class="perr" id="perr"></p></form>`;
+        return `<div class="pq">${v.big ? `<div class="pbig">${esc(v.big)}</div>` : ''}<p class="pprompt">${esc(v.prompt)}</p>${v.clue !== undefined ? `<p class="pclue" id="pclue">${esc(v.clue)}</p>` : ''}</div><form class="pform" id="pf"><textarea id="pin" maxlength="${v.max || 40}" rows="2" placeholder="${esc(v.hint || 'Type here')}" autocapitalize="sentences"></textarea><div class="cc"><span id="ccn">0</span>/${v.max || 40}</div><button class="big go">Submit</button><p class="perr" id="perr"></p></form>`;
       case 'texts':
         if (v.answered !== null && v.answered !== undefined) return answeredView('All set!', 'Your statements are in. Keep a straight face.');
         return `<div class="pq"><p class="pprompt">${esc(v.prompt)}</p>${v.hint ? `<p class="muted small">${esc(v.hint)}</p>` : ''}</div><form class="pform" id="pf">${v.fields.map((f, i) => `<label class="${i === 2 ? 'liel' : ''}">${esc(f)}</label><textarea class="tin" data-i="${i}" maxlength="${v.max}" rows="2"></textarea>`).join('')}<button class="big go">Submit</button><p class="perr" id="perr"></p></form>`;

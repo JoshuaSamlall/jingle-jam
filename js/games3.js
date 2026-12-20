@@ -1018,9 +1018,65 @@ Object.entries({
   poker: '“Amy, the current just came back. What do you plug in first?” Amy answers. Everyone holds their phone still and tries not to laugh.',
   tune: 'The TV plays a song. Your phone shows 4 titles: Hot Hot Hot, Dollar Wine, Big Truck, Famalay. Pick one before the timer runs out.',
   taboo: 'The card says PEPPERPOT, and you can’t say Cassareep, Meat, Christmas or Stew. Try: “Dark, slow-cooked, you eat it with bread on the 25th…”',
-  emoji: '🌶️🍲🎄 on the TV. Is it Pepperpot, Garlic pork, Cook-up rice or Metemgee? Pick on your phone.',
+  emoji: 'The TV shows 🌶️🍲🎄 and says “It’s a Guyanese food”. Halfway through: “1 word, starts with P”. You type “peper pot” and it still counts.',
   doodle: 'The artist picks “Coconut tree” and draws it. Everyone types guesses like “palm tree” on their phone. Close guesses get a hint.',
   missions: 'The TV shows four missions. Which one was Ben’s? Ben confesses on his phone whether he pulled it off.',
   karaoke: 'Ben sings. Everyone taps CHEER and gives a score out of 10. Ben’s points come from your scores.',
   awards: 'Awards for the night: Most Gullible, Tone Deaf, Loose Lips… then the Long Game pays out and the winning team is crowned.',
 }).forEach(([k, v]) => { if (GAMES[k]) GAMES[k].example = v; });
+
+/* ================= Guyanese Price is Right ================= */
+GAMES.price = {
+  title: 'Price is Right GY', tag: 'Guess real Guyanese prices.', color: '#ff9f1c',
+  icon: ICON('<path d="M10 30 30 10h22v22L32 52z"/><circle cx="43" cy="20" r="4"/><path d="M24 34h10M27 29v10"/>'),
+  how: ['The TV shows something with a real price from the Guyana news or the market.', 'Type your guess in Guyana dollars on your phone. Commas are fine.', 'Closest guess WITHOUT going over wins. Go over and you bust!', 'If everybody busts, the closest one still gets something. No rush, no speed points.'],
+  example: 'The TV says “ONE apple at Christmas time”. You guess 200, Ben guesses 300. The price was $260, so Ben busts and you win.',
+  options: [{ k: 'rounds', label: 'Rounds', def: 10, choices: [[6, '6'], [10, '10'], [15, '15']] }, { k: 'time', label: 'Answer time', def: 35, choices: [[25, '25 s'], [35, '35 s'], [45, '45 s']] }],
+  say: 'The Guyanese Price is Right! Closest without going over. Go over and you bust.',
+  boardEvery: 5,
+  start(E) { E.g.n = 0; this.advance(E); },
+  advance(E) {
+    if (E.g.n >= E.opts.rounds) { E.finish(); return; }
+    const q = E.bank('price', PRICES, 1)[0]; E.g.n++;
+    E.open({ scr: 'pr', q, time: E.opts.time, label: `Price ${E.g.n} of ${E.opts.rounds}`, nextLabel: 'Reveal now',
+      ph: { scr: 'number', prompt: `${q.e}  ${q.q}${q.when && q.when !== 'now' && !q.q.includes(q.when) ? ` (${q.when})` : ''}`, unit: q.u } });
+  },
+  validate(E, s, pid, d) { const n = parseFloat(String(d && d.n !== undefined ? d.n : d).replace(/[,\s$]/g, '')); return isFinite(n) && n >= 0 && n < 1e13 ? n : null; },
+  close(E, s) {
+    const ans = s.q.n;
+    const rows = Object.entries(s.ans).map(([pid, a]) => ({ pid, v: a.v, over: a.v > ans + 1e-9, d: Math.abs(a.v - ans) }));
+    const ok = rows.filter(r => !r.over).sort((a, b) => a.d - b.d), bust = rows.filter(r => r.over).sort((a, b) => a.d - b.d);
+    const exact = r => r.d <= Math.max(ans * .01, 0.5);
+    let rank = 0, last = null;
+    ok.forEach((r, i) => {
+      if (r.d !== last) { rank = i; last = r.d; } r.rank = rank;
+      const pts = exact(r) ? 1500 : [1000, 600, 400][rank] || 150;
+      E.award(r.pid, pts, s);
+      E.res(r.pid, { ok: rank === 0, msg: exact(r) ? 'SPOT ON!' : rank === 0 ? `You win! It was ${fmt(ans)}` : `#${rank + 1} without going over. It was ${fmt(ans)}` }, s);
+    });
+    bust.forEach((r, i) => {
+      r.rank = -1;
+      if (!ok.length && i === 0) { E.award(r.pid, 400, s); r.saved = true; E.res(r.pid, { ok: true, msg: `Everyone bust, you were closest. It was ${fmt(ans)}` }, s); }
+      else E.res(r.pid, { ok: false, msg: `Bust! You went over. It was ${fmt(ans)}` }, s);
+    });
+    const win = ok[0] || bust.find(r => r.saved);
+    E.show({ ...s, scr: 'prReveal', nextLabel: 'Next price', ok, bust, win: win ? win.pid : null, end: true, res: s.res, ph: null });
+    E.sfx('drumroll');
+    E.later(() => { E.sfx(win ? 'reveal' : 'bad'); E.say(win ? (exact(win) ? `Spot on from ${E.name(win.pid)}!` : `${E.name(win.pid)} takes it!`) : `Nobody guessed.`); }, 1700);
+    E.auto(11000);
+  },
+  secret(E, s) { if (!s || !s.q) return null; return { text: `Price: ${fmt(s.q.n)} ${s.q.u}${s.q.approx ? ' (approx.)' : ''}. Source: ${s.q.src}` }; },
+  tvKey(s) { return String(Object.keys(s.ans || {}).length); },
+  tv(E, s) {
+    const q = s.q, money = v => (q.n % 1 ? (Math.round(v * 100) / 100).toLocaleString('en-US') : fmt(v));
+    if (s.scr === 'pr') return `<div class="q pr"><div class="cat">${q.when && q.when !== 'now' ? esc(q.when) : 'Today'}${q.approx ? ' · approx.' : ''}</div><div class="qbig">${esc(q.e)}</div><h2 class="qprompt">${esc(q.q)}</h2>
+      <p class="muted big">Guess in <b>${esc(q.u)}</b> on your phone · closest without going over · <b>${Object.keys(s.ans).length}</b> in</p></div>`;
+    const row = (r, cls, tag) => `<div class="prrow ${cls}">${E.chip(r.pid)} <b>${money(r.v)}</b> ${tag}${s.res[r.pid] && s.res[r.pid].d ? ` <b class="plus">+${fmt(s.res[r.pid].d)}</b>` : ''}</div>`;
+    return `<div class="q reveal pr"><div class="qbig sm">${esc(q.e)}</div><h2 class="qprompt small">${esc(q.q)}</h2>
+      <div class="prans"><small>${esc(q.u.startsWith('US') ? 'US$' : 'G$')}</small><b class="cnt" id="prAns" data-to="${q.n}">0</b><span>${esc(q.u.replace(/^(G|US)\$\s?/, ''))}</span></div>
+      <div class="prlist">${s.ok.slice(0, 3).map((r, i) => row(r, i === 0 ? 'win' : '', i === 0 ? '🏆' : '')).join('')}${s.bust.slice(0, s.ok.length ? 2 : 3).map(r => row(r, 'bust', r.saved ? '(bust, but closest)' : '💥 BUST')).join('')}${s.bust.length > (s.ok.length ? 2 : 3) ? `<p class="muted">+${s.bust.length - (s.ok.length ? 2 : 3)} more busted 💥</p>` : ''}${!s.ok.length && !s.bust.length ? '<p class="muted">No guesses!</p>' : ''}</div>
+      <p class="fact">${q.approx ? 'Approximate. ' : ''}Source: ${esc(q.src)}</p></div>`;
+  },
+  after(E, s) { if (s.scr === 'prReveal') { const el = $('#prAns'); if (el) { setTimeout(() => countUp(el, 0, +el.dataset.to, 1500), 1500); setTimeout(() => { if (el.isConnected) el.textContent = (+el.dataset.to).toLocaleString('en-US'); }, 3200); } } }
+};
+GAME_ORDER.splice(GAME_ORDER.indexOf('emoji') + 1, 0, 'price');
