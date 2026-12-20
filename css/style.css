@@ -765,7 +765,7 @@ body.remote{overflow:auto}
 @keyframes aFloat{0%,100%{translate:0 0}50%{translate:0 -14px}}
 .aempty{font-family:var(--disp);font-size:3.4rem;color:#ffffffaa;text-align:center}
 .ahost{position:absolute;right:1.2rem;bottom:1rem;display:flex;gap:.6rem;opacity:.25;transition:opacity .3s}.ahost:hover{opacity:1}
-#spotHost{position:fixed;left:-10000px;top:0;width:300px;height:80px;overflow:hidden;opacity:0;pointer-events:none}
+#spotHost{position:fixed;left:-10000px;top:0;width:320px;height:200px;overflow:hidden;opacity:0;pointer-events:none}
 .rsecret{background:#2a1450;border:2px dashed #9b5de5;border-radius:12px;padding:10px;display:grid;gap:8px}.rsecret small{color:#d8b4ff;font-weight:900}.rsecret p{margin:0;font-weight:800;font-size:18px}
 .rlink{color:#9be7ff;font-weight:800;text-align:center}
 .tnosound{font-size:1.4rem}

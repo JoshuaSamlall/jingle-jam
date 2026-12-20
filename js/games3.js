@@ -683,32 +683,42 @@ GAMES.awards = {
 };
 
 /* ================= Name That Tune (host plays the music; everyone answers on a timer, so phone speed doesn't matter) ================= */
-// The laptop plays each song itself through a hidden Spotify player, so the answer always matches what's playing
-// and nothing about the song shows on the TV. Without a Spotify login the laptop plays a 30-second preview.
+// The laptop plays each song itself through a hidden YouTube player (audio only: the video sits off-screen),
+// so nothing about the song shows on the TV. If a video refuses to play, the backups are tried, then the song is skipped.
 const SPOT = {
-  api: null, ctl: null, uri: '', want: false, loading: false, ok: false, err: '',
+  yt: null, ready: false, loading: false, ids: [], k: 0, want: false, ok: false, err: '', onFail: null, failT: 0,
   init() {
-    if (this.loading || this.api) return; this.loading = true;
-    window.onSpotifyIframeApiReady = API => { this.api = API; this.make(); };
-    const sc = document.createElement('script'); sc.src = 'https://open.spotify.com/embed/iframe-api/v1'; sc.async = true;
-    sc.onerror = () => { this.err = 'Spotify did not load. Check the laptop’s internet.'; this.loading = false; };
+    if (this.loading || this.yt) return; this.loading = true;
+    let h = $('#spotHost'); if (!h) { h = document.createElement('div'); h.id = 'spotHost'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); }
+    const el = document.createElement('div'); el.id = 'ytp'; h.append(el);
+    const make = () => {
+      this.yt = new YT.Player('ytp', { width: 320, height: 200, host: 'https://www.youtube-nocookie.com',
+        playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1 },
+        events: {
+          onReady: () => { this.ready = true; try { this.yt.setVolume(100); this.yt.unMute(); } catch {} if (this.want) this.load(); },
+          onStateChange: e => { if (e.data === 1) { this.ok = true; clearTimeout(this.failT); } },
+          onError: () => this.next()
+        } });
+    };
+    if (window.YT && YT.Player) return make();
+    const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { prev && prev(); make(); };
+    const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true;
+    sc.onerror = () => { this.err = 'YouTube did not load. Check the laptop’s internet.'; this.loading = false; };
     document.head.append(sc);
   },
-  make() {
-    let h = $('#spotHost'); if (!h) { h = document.createElement('div'); h.id = 'spotHost'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); }
-    const el = document.createElement('div'); h.append(el);
-    this.api.createController(el, { uri: this.uri || 'spotify:track:6crugCWXWcKcdwfht3taFT', width: 300, height: 80 }, c => {
-      this.ctl = c;
-      c.addListener('ready', () => { if (this.want) try { c.play(); } catch {} });
-      c.addListener('playback_update', e => { if (e && e.data && e.data.position > 0) this.ok = true; });
-      if (this.want && this.uri) this.play(this.uri);
-    });
+  load() {
+    const id = this.ids[this.k]; if (!id) return this.fail();
+    this.ok = false;
+    try { this.yt.loadVideoById({ videoId: id, startSeconds: 0 }); this.yt.setVolume(100); this.yt.unMute(); } catch { return this.next(); }
+    clearTimeout(this.failT); this.failT = setTimeout(() => { if (this.want && !this.ok) this.next(); }, 9000); // stuck loading: try the backup
   },
-  play(uri) { this.uri = uri; this.want = true; this.ok = false; if (!this.ctl) return this.init(); try { this.ctl.loadUri(uri); this.ctl.play(); } catch {} },
-  again() { if (this.ctl) try { this.ctl.seek(0); this.ctl.resume(); } catch {} else if (this.uri) this.play(this.uri); },
-  pause() { this.want = false; if (this.ctl) try { this.ctl.pause(); } catch {} },
+  next() { if (!this.want) return; this.k++; if (this.k < this.ids.length && this.ready) this.load(); else this.fail(); },
+  fail() { clearTimeout(this.failT); this.want = false; const f = this.onFail; this.onFail = null; f && f(); },
+  play(ids, onFail) { this.ids = (ids || []).slice(); this.k = 0; this.want = true; this.ok = false; this.onFail = onFail || null; if (this.err) return; /* YouTube unreachable: keep the round going, the host can play it from the remote link */ if (!this.yt) return this.init(); if (this.ready) this.load(); },
+  again() { if (this.yt && this.ready) try { this.yt.seekTo(0, true); this.yt.playVideo(); } catch {} },
+  pause() { this.want = false; clearTimeout(this.failT); if (this.yt && this.ready) try { this.yt.pauseVideo(); } catch {} },
 };
-const spLink = x => x.sp ? 'https://open.spotify.com/track/' + x.sp : 'https://open.spotify.com/search/' + encodeURIComponent(x.t + ' ' + x.a);
+const spLink = x => 'https://www.youtube.com/watch?v=' + ((x.yt && x.yt[0]) || '') ;
 GAMES.tune = {
   title: 'Name That Tune', tag: 'Soca, chutney, Christmas. Name it!', color: '#00bbf9',
   icon: ICON('<path d="M24 46V14l28-6v32"/><circle cx="18" cy="46" r="6"/><circle cx="46" cy="40" r="6"/>'),
@@ -722,7 +732,7 @@ GAMES.tune = {
   boardEvery: 5,
   start(E) {
     SPOT.init();
-    const pool = TUNES.map((x, i) => i).filter(i => TUNES[i].sp && E.opts.genres.includes(TUNES[i].g));
+    const pool = TUNES.map((x, i) => i).filter(i => TUNES[i].yt && E.opts.genres.includes(TUNES[i].g));
     const fresh = pool.filter(i => !(E.st.used.tunes || []).includes(i));
     E.g.list = shuffle(fresh.length >= Math.min(E.opts.n, pool.length) ? fresh : pool).slice(0, E.opts.n); E.g.n = 0;
     E.show({ scr: 'tready', label: 'Name That Tune', nextLabel: 'Play the first song' });
@@ -731,12 +741,14 @@ GAMES.tune = {
   advance(E) {
     if (E.g.n >= E.g.list.length) { SPOT.pause(); return E.finish(); }
     const idx = E.g.list[E.g.n++]; (E.st.used.tunes = E.st.used.tunes || []).push(idx);
-    SPOT.play('spotify:track:' + TUNES[idx].sp);
     this.ask(E, idx);
+    const sid = E.step && E.step.id;
+    // video won't play anywhere: skip to the next song by itself
+    SPOT.play(TUNES[idx].yt, () => { const s = E.step; if (!s || s.id !== sid || s.mode !== 'input') return; (E.g.skipped = E.g.skipped || []).push(idx); E.say('That one won’t play. Next song!'); this.advance(E); });
   },
   ask(E, idx) {
     const x = TUNES[idx];
-    const same = TUNES.filter(y => y !== x && y.g === x.g && y.sp), other = TUNES.filter(y => y !== x && y.g !== x.g && y.sp);
+    const same = TUNES.filter(y => y !== x && y.g === x.g), other = TUNES.filter(y => y !== x && y.g !== x.g);
     const decoys = shuffle(same).slice(0, 3); while (decoys.length < 3) decoys.push(other.splice(Math.floor(Math.random() * other.length), 1)[0]);
     const opts = shuffle([x, ...decoys]).map(y => y.t);
     E.open({ scr: 'tune', idx, genre: TUNE_GENRES[x.g], opts, correct: opts.indexOf(x.t), time: E.opts.time, music: false, label: `Song ${E.g.n} of ${E.g.list.length}`, nextLabel: 'Reveal now',
@@ -746,7 +758,7 @@ GAMES.tune = {
   secret(E, s) {
     if (!s || s.idx === undefined) return null;
     const x = TUNES[s.idx];
-    return { text: `Now playing: “${x.t}” by ${x.a}`, link: spLink(x), linkText: 'Open in Spotify', acts: [['replay', '↺ Restart the song'], ['stop', '⏸ Stop the music']] };
+    return { text: `Now playing: “${x.t}” by ${x.a}`, link: spLink(x), linkText: 'Open on YouTube', acts: [['replay', '↺ Restart the song'], ['stop', '⏸ Stop the music']] };
   },
   hostAct(E, op) { if (op === 'replay') SPOT.again(); if (op === 'stop') SPOT.pause(); },
   key(E, s, k) { if (k === 'r') { SPOT.again(); return true; } return false; },

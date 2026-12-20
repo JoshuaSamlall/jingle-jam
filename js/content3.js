@@ -653,3 +653,24 @@ const PRICES = [
   { e: '🫛', q: 'A bundle of bora at the market at Christmas', n: 200, u: 'G$ a bundle', when: 'Dec 2022', src: 'Guyana Chronicle, Dec 2022' },
   { e: '🏛️💰', q: 'Guyana’s whole Budget 2026', n: 1558, u: 'G$ billion', when: '2026', src: 'Guyana Times, Jan 2026 ($1.558 trillion)' }
 ];
+
+// Name That Tune on YouTube (v4.8): video ids per song, first one tried first, backups after.
+// A song whose ids all refuse to embed is skipped automatically.
+const TUNE_YT = {
+  'Hot Hot Hot': ['5HDgGzI0Pb8', 'O8tLeVkSogs', 'xI-qIXhMpvs'], 'Dollar Wine': ['nTYwDP6tEzc', 'ihHLRSH9l2Y', 'IX3s5Br_6nM'], 'Tiny Winey': ['Mk2BVda9yX4', '1nuihAonUwg', '4D3lbi_0sxM'],
+  'Big Truck': ['5zc4oNyEi8g', '-tsmuyzbkRw', 'tEUBXmMIhhk'], 'Famalay': ['Iu4pjwQpl9E', 'pD4lqYEwmiI', '_O6yjlS47kg'], 'Differentology': ['mVd-_B_Ry_Q', 'wZFGGbz-AK0', 'jRkw-f7sA4E'],
+  'Savannah Grass': ['bXXq4RBKhtc', 'EwC746BNacI', '_w1eL9pk2tM'], 'Full Extreme': ['rpxExb0qYbA', 'yd8_zvKhtN8', 'FhdgR0yFpVQ'], 'Palance': ['2CNNn5b6WJ8', 'jv9aCYy7Dr0', 'L7SFn6_L5Nw'],
+  'Get Something and Wave': ['SSPE5f59n4Y', 'gz0V0-iHcxQ', 'fofvwwSJ3XQ'], 'Rebecca': ['SSvsweQv0kI', 'U4qEdpSU68w', '93nTuJBkuf8'], 'Sugar Bum Bum': ['yGYLvp2w9A4', 'YJlonq0qN0U', 'W6I7efN6h6w'],
+  'Follow the Leader': ['atvnv-YCFOk', 'rnw6BtXO8_A', '9YplLxGN-Rg'], 'Leave Me Alone': ['pReipRq6se8', 'KQ0otZhMXTk', 'XcTFuo3UJIs'], 'Lotay La': ['qW10IHBjCkU', '-Z01Q4HUhFU', 'La7nfeFzoNY'],
+  'Mr. Bissessar (Roll Up de Tassa)': ['zBxHlanXkg4', 'LbenRM1pNqI', 'DJBGybD3ALQ'], 'Kaise Bani': ['7TQOI_6Anrk', 'jIGp2C1K0kg', 'JDduRClBAGU'],
+  'Chutney Bacchanal': ['KI9Y_vQNjIQ', 'Y9CYE2Uv4Z0', 'YmKJEgPJaxE'], 'Jahaji Bhai': ['6FDKZ1KB-vo', 'm1dI7DTXe_A', '91osoOiIQh8'],
+  'Electric Avenue': ['Yxep-9BQ6Uo', 'xtiuyFbFtD8', '-1QZLkPSz6s'], 'Gimme Hope Jo’anna': ['3P-imA4618Y', 'R-ZplG81oZg', 'VbHZ9iYnOfQ'], 'I Don’t Wanna Dance': ['9de6jeOevi8', 'ZFT5ZVUsPIw', '5IyZqw8UHHc'],
+  'Baby Come Back': ['1f3o7OcYRIU', 'MWP4Hwt9huU', 'kRgrG9d6jjI'], 'Guyana Baby': ['CpA3GXZpuFA', 'oeDqoTyaIUU'], 'Not a Blade of Grass': ['LfSorsYGinY', 'a_ndRxOEguM', 't13Oxoc__qE'],
+  'All I Want for Christmas Is You': ['yXQViqx6GMY', 'NrGGIoDL6U4', 'fRyhqobl0sk'], 'Last Christmas': ['E8gmARGvPlI', 'HFjA1qEZveQ', 'rdBF5seCfwg'], 'Jingle Bell Rock': ['ZnDmmiiFSUU', 'Z0ajuTaHBtM', 'nIhs1T7OcZg'],
+  'Feliz Navidad': ['N8NcQzMQN_U', 'xMtuVP8Mj4o', 'suLontFBNPw'], 'Rockin’ Around the Christmas Tree': ['1qYz7rfgLWE', 'TFsZy9t-qDc', 'O1x-hOOrl5E'], 'Santa Tell Me': ['nlR0MkrRklg', 'jnXxxKZ57Tw'],
+  'Mistletoe': ['LUjn3RpkcKY', 'g-HR0e4gLzQ'], 'Underneath the Tree': ['EM2Fnp_qnE8', 'ks4xy_HVD9I', 'q_dDscHKntk'], 'This Christmas': ['PhKVSZsRxQM', 'Oswkllz_Lvs', 'VcMWUArO8ak'],
+  'Santa Claus Is Comin’ to Town': ['HhiUOCo8LYQ', 'nYmPZrvThW8'], 'Christmas (Baby Please Come Home)': ['vf4ZXBzbAio', 'HseSJqCjlR8', 'JDjHmuDGNGo'],
+  'Merry Christmas Everyone': ['X2LcVwRfH-w', 'N-PyWfVkjZc', '293tOarqJ8w'], 'Mary’s Boy Child / Oh My Lord': ['4ImG8afU8q4', 'kdpwdHjWDts', 's0YKYlAKuZQ'],
+  'It’s Beginning to Look a Lot Like Christmas': ['QJ5DOWPGxwg', '0bhsXykXxfg', 'UiZvE4ISn6Q']
+};
+TUNES.forEach(x => { x.yt = TUNE_YT[x.t] || null; });
