@@ -63,6 +63,9 @@ const Host = (() => {
   }
   function save() { clearTimeout(saveT); saveT = setTimeout(() => { ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v))); }, 400); }
   function changed() { save(); renderTV(); broadcast(); pushAdmin(); }
+  const snapshot = () => JSON.parse(JSON.stringify({ ...ST, t: now() }, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v));
+  function saveNow() { if (!ST) return; clearTimeout(saveT); const s = snapshot(); store.set('jj-host', s); store.set('jj-host-bk', s); }
+  function downloadBackup() { const s = snapshot(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' })); a.download = `jingle-jam-${s.code}-${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`; document.body.append(a); a.click(); a.remove(); }
 
   // Every guest gets a secret mission the moment they join, so it runs quietly all party. The Secret Missions game is the Showdown.
   function giveMission(pid) {
@@ -143,6 +146,7 @@ const Host = (() => {
       ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); lastKey = ''; changed();
     } else if (m.op === 'tname' && [0, 1, 2].includes(m.i) && String(m.v || '').trim()) { teamsOf(ST).names[m.i] = String(m.v).trim().slice(0, 28); lastKey = ''; changed(); }
     else if (m.op === 'kick' && P()[m.pid]) { P()[m.pid].gone = true; ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); const c = cidOf[m.pid]; if (c) net.send(c, { t: 'kicked' }); lastKey = ''; changed(); checkAllIn(); }
+    else if (m.op === 'backup') { const s = snapshot(); delete s.voices; net.send(cid, { t: 'adm', bk: s }); return; }
     else if (m.op === 'next') next();
     else if (m.op === 'pick' && GAMES[m.gid] && ['hub', 'gameover'].includes(ST.phase)) { ST.arrive = false; openSetup(m.gid); }
     else if (m.op === 'pause' && ST.phase === 'game' && ST.step) {
@@ -536,7 +540,7 @@ const Host = (() => {
         : `<div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>`}
         ${(ST.inbox || []).length ? `<button class="arrivals" data-act="guests">📝 New: ${ST.inbox.map(p => esc(E.name(p))).join(', ')}. Tap to add info</button>` : ''}
         ${teamsOf(ST).sorted ? `<div class="tstand">${[0, 1, 2].map(t => ({ t, v: teamTotals(ST)[t] })).sort((a, b) => b.v - a.v).map(x => { const T = teamInfo(ST, x.t); return `<div class="trow" style="--tc:${T.c}"><span>${T.e} ${esc(T.n)}</span><b>${fmt(x.v)}</b></div>`; }).join('')}</div>` : ''}
-        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button></div>
+        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button><button class="cbtn wifibtn" data-act="backup">💾 Backup file</button></div>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
         <div class="lobbyPlayers" id="lobbyPlayers"></div>
       </aside></div>`;
@@ -636,6 +640,7 @@ const Host = (() => {
     switch (t.dataset.act) {
       case 'next': return next();
       case 'wifi': return wifiDialog();
+      case 'backup': return downloadBackup();
       case 'skiphow': if (ST.phase === 'howto') beginGame(); return;
       case 'guests': return guestsDialog();
       case 'games': ST.arrive = false; return changed();
@@ -668,7 +673,10 @@ const Host = (() => {
   }
   function welcome() {
     const saved = store.get('jj-host');
-    const fresh12 = saved && saved.v === 2 && now() - saved.t < 12 * 3600e3;
+    const fresh12 = saved && saved.v === 2 && now() - saved.t < 24 * 3600e3;
+    const bk = store.get('jj-host-bk'), bkOk = bk && bk.v === 2 && now() - bk.t < 24 * 3600e3 && (!fresh12 || bk.code !== saved.code) && Object.keys(bk.players || {}).length;
+    if (saved && !fresh12) try { localStorage.removeItem('jj-host'); } catch {}
+    if (bk && !bkOk && now() - bk.t >= 24 * 3600e3) try { localStorage.removeItem('jj-host-bk'); } catch {}
     document.documentElement.classList.add('host');
     const small = matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);
     app().innerHTML = `<div class="welcome">
@@ -683,6 +691,8 @@ const Host = (() => {
         <section class="wcard whostcard">
           <div class="wic">📺</div><h2>Host on this screen</h2><p>On the laptop plugged into the TV. This screen becomes the game show.</p>
           ${fresh12 ? `<button class="big go" id="resume">Resume room ${esc(saved.code)} (${Object.keys(saved.players).length} players)</button>` : ''}
+          ${bkOk ? `<button class="big" id="resumeBk">Restore earlier show ${esc(bk.code)} (${Object.keys(bk.players).length} players)</button>` : ''}
+          <label class="big ghost wimport">📂 Restore from a backup file<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
           <button class="big ${fresh12 ? '' : 'go'}" id="newShow">${small ? 'Host on this phone anyway' : 'Start a new game night'}</button>
           ${small ? '<p class="wwarn">You’re on a phone. Hosting works best on a laptop or TV. Guests use “Join a game”.</p>' : ''}
         </section>
@@ -705,6 +715,9 @@ const Host = (() => {
       </ol></details></div>`;
     const wj = $('#wj'); if (wj) wj.onsubmit = e => { e.preventDefault(); const c = $('#wcode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) location.href = '?room=' + c + KEEPQ; else { let er = $('.wjerr'); if (!er) { er = document.createElement('p'); er.className = 'wjerr'; wj.after(er); } er.textContent = 'Room codes are 4 letters. Check the TV.'; } };
     $('#newShow').onclick = () => begin(fresh(Array.from({ length: 4 }, () => pick(CODECH.split(''))).join('')));
+    const restore = st => { if (!st || st.v !== 2 || !st.players || !st.code) { alert('That backup file did not work.'); return; } Object.values(st.players).forEach(p => p.seen = 0); st.t = now(); begin(st); };
+    if (bkOk) $('#resumeBk').onclick = () => restore(bk);
+    $('#bkfile').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { restore(JSON.parse(r.result)); } catch { alert('That backup file did not work.'); } }; r.readAsText(f); };
     if (fresh12) $('#resume').onclick = () => { saved.players && Object.values(saved.players).forEach(p => p.seen = 0); begin(saved); };
     // Laptop refreshed or crashed mid-party: go straight back to the room, nobody has to rejoin.
     if (fresh12 && !small && Object.keys(saved.players || {}).length && !PARAMS.has('new')) setTimeout(() => { const b = $('#resume'); if (b) b.click(); }, 400);
@@ -716,6 +729,8 @@ const Host = (() => {
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
     tickT = setInterval(tick, 200);
+    addEventListener('pagehide', saveNow); addEventListener('beforeunload', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+    setInterval(saveNow, 30000);
     // Team reminder: every 90 seconds the teams slide up along the bottom of the TV for 12 seconds.
     setInterval(() => {
       if (!teamsOf(ST).sorted || (ST.phase === 'hub' && ST.arrive)) return;
