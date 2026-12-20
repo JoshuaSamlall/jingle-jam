@@ -493,9 +493,9 @@ const Host = (() => {
   function arriveHTML() {
     const url = joinUrl(ST.code), short = url.replace(/^https?:\/\//, '').replace(/\?.*/, ''), w = wifi();
     return `<div class="arrive"><aside class="aqr">
-      ${w ? `<div class="ajs"><span>1 · Wi-Fi</span><div class="qrbig">${qrSvg(wifiCode(w))}</div><b>${esc(w.ssid)}</b></div>` : ''}
-      <div class="ajs main"><span>${w ? '2 · ' : ''}Scan to join the party</span><div class="qrbig">${qrSvg(url)}</div><b class="code">${esc(ST.code)}</b><small>${esc(short)}</small></div></aside>
-      <section class="anames" id="arrNames"></section>
+      ${w ? `<div class="ajs"><span>STEP 1 · Wi-Fi first 📶</span><div class="qrbig">${qrSvg(wifiCode(w))}</div><b>${esc(w.ssid)}</b></div>` : ''}
+      <div class="ajs main"><span>${w ? 'STEP 2 · Join the game 🎉' : 'Scan to join the party'}</span><div class="qrbig">${qrSvg(url)}</div><b class="code">${esc(ST.code)}</b><small>${esc(short)}</small></div></aside>
+      <div class="amain">${w ? `<div class="asteps"><p><b>1</b> Scan the <em>Wi-Fi</em> code first</p><p><b>2</b> Then scan the <em>join</em> code</p></div>` : ''}<section class="anames" id="arrNames"></section></div>
       <div class="ahost"><button class="cbtn ghost" data-act="guests">👥</button><button class="cbtn ghost" data-act="games">🎮 Games menu</button></div></div>`;
   }
   function arriveNames() {
@@ -509,7 +509,7 @@ const Host = (() => {
       el.style.setProperty('--c', p.col || '#888'); el.style.setProperty('--dl', (i % 7) * -.9 + 's'); el.style.setProperty('--dur', 5 + (i % 4) + 's');
       el.innerHTML = `<span class="aav">${esc(p.av)}</span><b>${esc(p.name)}</b>`; box.append(el);
     });
-    if (!ps.length && !box.querySelector('.aempty')) box.innerHTML = '<p class="aempty">Scan the code to join the party 🎄</p>';
+    if (!ps.length && !box.querySelector('.aempty')) box.innerHTML = `<p class="aempty">${wifi() ? 'Your name pops up here when you join 🎄' : 'Scan the code to join the party 🎄'}</p>`;
     else if (ps.length) { const e = box.querySelector('.aempty'); if (e) e.remove(); }
   }
   function hubHTML() {
