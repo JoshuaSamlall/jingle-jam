@@ -819,3 +819,5 @@ body.remote{overflow:auto}
 .ajs .qrbig{width:min(36vh,24vw);padding:.8vh;border-radius:1.2vh}
 .ajs:not(.main) .qrbig{width:min(18vh,14vw)}
 .ajs b{font-size:2.6vh;line-height:1.1}.ajs b.code{font-size:7vh}.ajs small{font-size:1.9vh}
+.rreal{font-size:.85em;opacity:.7;margin-left:.4em}
+.rmwho{position:sticky;top:.4rem;z-index:5;width:100%;margin:0 0 .8rem;padding:.9rem 1rem;border:0;border-radius:1rem;background:#2b9348;color:#fff;font-size:1.15rem;font-weight:800;box-shadow:0 .3rem 1rem #0006}

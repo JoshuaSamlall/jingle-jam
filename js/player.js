@@ -63,7 +63,8 @@ const Player = (() => {
       <h1 class="logo sm">Jingle Jam <span>Live</span></h1>
       <form id="jf" autocomplete="off">
         ${room ? `<p class="roomtag">Room <b>${esc(room)}</b></p>` : `<label for="rc">Room code</label><input id="rc" maxlength="4" placeholder="ABCD" autocapitalize="characters" required>`}
-        <label for="nm">Your name</label><input id="nm" maxlength="14" placeholder="Name" value="${esc(me.name || '')}" required>
+        <label for="rn">Your real name</label><input id="rn" maxlength="30" placeholder="First and last name" value="${esc(me.real || '')}" autocapitalize="words" required>
+        <label for="nm">Screen name <small class="muted">(shown on the TV, be creative)</small></label><input id="nm" maxlength="14" placeholder="Screen name" value="${esc(me.name || '')}" required>
         <label>Pick your look</label><div class="avgrid">${AVATARS.map(a => `<button type="button" class="avpick ${a === av ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <div id="tagbox"></div>
         ${err ? `<p class="err">${esc(err)}</p>` : ''}
@@ -75,7 +76,8 @@ const Player = (() => {
       e.preventDefault();
       const name = $('#nm').value.replace(/\s+/g, ' ').trim(); if (!name) return;
       if (!room) { const c = $('#rc').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return; room = c; history.replaceState(null, '', '?room=' + c + KEEPQ); }
-      me = { ...me, name, av: chosen, pid: me.pid || rid(10), room };
+      const real = ($('#rn') ? $('#rn').value : '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      me = { ...me, name, real, av: chosen, pid: me.pid || rid(10), room };
       store.set(PKEY, me); keepAwake(); connect();
     };
   }
@@ -102,7 +104,7 @@ const Player = (() => {
     if (s === 'open') { const n = $('#netnote'); if (n) n.className = ''; }
     if (s === 'nohost' && !view) { const h = $('.pwait h2'); if (h) h.textContent = `Looking for room ${room}…`; }
   }
-  function hello() { send({ t: 'hello', pid: me.pid, name: me.name, av: me.av }); }
+  function hello() { send({ t: 'hello', pid: me.pid, name: me.name, real: me.real || '', av: me.av }); }
   setInterval(() => { if (joined) send({ t: 'ping' }); }, 5000);
 
   function onMsg(m) {

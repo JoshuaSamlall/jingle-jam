@@ -87,7 +87,7 @@ const Host = (() => {
     const teamSel = p => `<select data-team="${esc(p.pid)}"><option value="">Pending</option>${[0, 1, 2].map(t => `<option value="${t}" ${p.team === t ? 'selected' : ''}>${esc(teamInfo(ST, t).n)}</option>`).join('')}</select>`;
     o.innerHTML = `<form class="gcard2"><div class="ghead"><h2>👥 Guests & teams</h2><span class="muted">Notes stay private. Fill these in, then play <b>The Sorting Hat</b>.</span><details class="gremote"><summary>📱 Do this on my phone instead</summary><div class="gqr">${qrSvg(remoteUrl())}</div><p class="muted">Scan with <b>your</b> phone only. It becomes your host remote: guest notes, teams, and a Next button. Don't let guests scan this one.</p></details></div>
       <div class="tnames">${[0, 1, 2].map(t => `<label style="--tc:${TEAM_DEF[t].c}">${TEAM_DEF[t].e} Team ${t + 1}<input data-tname="${t}" value="${esc(T.names[t])}"></label>`).join('')}</div>
-      <div class="glist">${ps.length ? ps.map(p => { const n = N[p.pid] || {}; return `<div class="grow2 ${(ST.inbox || []).includes(p.pid) ? 'new' : ''}"><div class="gwho">${E.av(p.pid, 'sm')}<b>${esc(p.name)}</b>${isActive(p.pid) ? '<span class="here">here</span>' : '<span class="gone2">away</span>'}${teamSel(p)}</div>
+      <div class="glist">${ps.length ? ps.map(p => { const n = N[p.pid] || {}; return `<div class="grow2 ${(ST.inbox || []).includes(p.pid) ? 'new' : ''}"><div class="gwho">${E.av(p.pid, 'sm')}<b>${esc(p.name)}</b>${p.real ? `<span class="muted">(${esc(p.real)})</span>` : ''}${isActive(p.pid) ? '<span class="here">here</span>' : '<span class="gone2">away</span>'}${teamSel(p)}</div>
         <input data-note="${esc(p.pid)}" placeholder="Private note (only you see this)" value="${esc(n.note || '')}">
         <input data-fact="${esc(p.pid)}" placeholder="Fun fact the Hat may say out loud (optional)" value="${esc(n.fact || '')}">
         <div class="knows"><span class="muted">Already knows:</span>${ps.filter(q => q.pid !== p.pid).map(q => `<button type="button" class="kchip ${(n.knows || []).includes(q.pid) ? 'on' : ''}" data-k="${esc(p.pid)}" data-q="${esc(q.pid)}">${esc(q.name)}</button>`).join('')}</div></div>`; }).join('') : '<p class="muted">Nobody has scanned in yet.</p>'}</div>
@@ -117,7 +117,7 @@ const Host = (() => {
     return { t: 'adm', ok: 1, phase: ST.phase, arrive: !!ST.arrive, game: G ? G.title : '', label: ST.step ? (ST.step.label || '') : '', next: ST.phase === 'hub' ? '' : ST.phase === 'setup' ? 'Start game' : ST.phase === 'howto' ? 'Next tip' : ST.phase === 'gameover' ? 'Back to games' : (ST.step && ST.step.nextLabel) || (ST.step && ST.step.mode === 'input' ? 'Close answers' : 'Next'),
       secret: G && G.secret && ST.phase === 'game' ? G.secret(E, ST.step) : null,
       sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c })),
-      guests: ST.order.filter(pid => P()[pid]).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
+      guests: ST.order.filter(pid => P()[pid]).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, real: p.real || '', av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
   }
   function pushAdmin(force) {
     if (!admins.size || !net) return;
@@ -144,7 +144,7 @@ const Host = (() => {
     else if (m.op === 'skip' && ST.phase === 'howto') beginGame();
     else if (m.op === 'gact' && GAMES[ST.gid] && GAMES[ST.gid].hostAct) GAMES[ST.gid].hostAct(E, m.a);
     else if (m.op === 'games' && ST.phase === 'hub') { ST.arrive = false; changed(); }
-    else if (m.op === 'arrive' && ST.phase === 'hub') { ST.arrive = true; changed(); }
+    else if (m.op === 'arrive' && ['hub', 'setup', 'howto', 'gameover'].includes(ST.phase)) { if (ST.phase !== 'hub') toHub(); ST.arrive = true; changed(); }
     admLast = ''; pushAdmin(true);
   }
   /* ---------- guest Wi-Fi (kept only on this laptop, never sent anywhere) ---------- */
@@ -203,6 +203,7 @@ const Host = (() => {
         ST.order.push(pid); AU.sfx('pop');
         giveMission(pid); arrive(pid);
       } else { p.name = name; p.av = av; p.gone = false; giveMission(pid); }
+      const real = String(m.real || '').replace(/\s+/g, ' ').trim().slice(0, 30); if (real) p.real = real;
       p.seen = now(); changed(); return;
     }
     if (m.t === 'adm') return onAdmin(cid, m);
