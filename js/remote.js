@@ -30,6 +30,9 @@ const Remote = (() => {
       ${st.secret ? `<div class="rsecret"><small>🤫 Only you can see this</small><p>${esc(st.secret.text)}</p>${(st.secret.acts || []).map(([a, l]) => `<button class="big ghost" data-ga="${esc(a)}">${esc(l)}</button>`).join('')}${st.secret.link ? `<a class="rlink" href="${esc(st.secret.link)}" target="_blank" rel="noopener">${esc(st.secret.linkText || 'Open')}</a>` : ''}</div>` : ''}
       ${st.next ? `<button class="big go" data-r="next">${esc(st.next)} ▶</button>` : ''}
       ${st.phase === 'howto' ? '<button class="big" data-r="skip">Skip the how-to</button>' : ''}
+      ${st.phase === 'game' ? `<div class="rmrow"><button class="big ghost" data-r="pause">${st.mode === 'input' ? (st.paused ? '▶ Resume timer' : '⏸ Pause timer') : (st.paused ? '▶ Carry on' : '✋ Hold this screen')}</button>${st.mode === 'input' ? '<button class="big ghost" data-r="plus">+15 s</button>' : ''}</div>` : ''}
+      ${st.phase === 'game' || st.phase === 'board' ? '<button class="big ghost rmend" data-r="end">⏹ End this game now</button>' : ''}
+      ${st.list ? `<p class="rmph">Start a game</p><div class="rmgames">${st.list.map(([id, t, pl]) => `<button class="rmgame ${pl ? 'pl' : ''}" data-pick="${id}">${esc(t)}${pl ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
       ${st.phase === 'hub' || st.phase === 'gameover' ? '<button class="big" data-r="hat">🎩 Open the Sorting Hat</button>' : ''}
       ${st.phase === 'hub' ? (st.arrive ? '<button class="big ghost" data-r="games">🎮 Show the games menu on TV</button>' : '<button class="big ghost" data-r="arrive">🚪 Show the arrival screen on TV</button>') : ''}
       ${['setup', 'howto', 'gameover'].includes(st.phase) ? '<button class="big ghost" data-r="hub">Back to games menu</button>' : ''}</div>`;
@@ -61,6 +64,7 @@ const Remote = (() => {
     const ga = e.target.closest('[data-ga]'); if (ga) { send({ op: 'gact', a: ga.dataset.ga }); return; }
     const kb = e.target.closest('[data-kick]'); if (kb) { if (kb.dataset.sure) { send({ op: 'kick', pid: kb.dataset.kick }); kb.textContent = 'Removed'; kb.disabled = true; } else { kb.dataset.sure = '1'; kb.textContent = 'Tap again to remove them'; setTimeout(() => { if (kb.isConnected && !kb.disabled) { delete kb.dataset.sure; kb.textContent = '🚪 Left the party'; } }, 4000); } return; }
     const go = e.target.closest('[data-go]'); if (go) { const el = document.getElementById(go.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    const pk = e.target.closest('[data-pick]'); if (pk) { send({ op: 'pick', gid: pk.dataset.pick }); try { navigator.vibrate && navigator.vibrate(20); } catch {} return; }
     const r = e.target.closest('[data-r]'); if (r) { send({ op: r.dataset.r }); try { navigator.vibrate && navigator.vibrate(20); } catch {} return; }
     const k = e.target.closest('.kchip');
     if (k) { k.classList.toggle('on'); const pid = k.dataset.k; send({ op: 'set', pid, knows: [...document.querySelectorAll(`.kchip.on[data-k="${pid}"]`)].map(b => b.dataset.q) }); saved(pid); return; }

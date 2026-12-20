@@ -26,10 +26,10 @@ const Host = (() => {
       step.id = rid(6); step.mode = 'show'; step.res = step.res || {}; ST.step = step; closing = false;
       AU.loop(step.music || ''); changed();
       // Every reveal moves on by itself after 12 s unless the game set its own timer (E.auto) or opted out.
-      if (step.end && !step.noAuto) { const at = step.autoAt = now() + 12000; setTimeout(() => { if (ST.step === step && step.autoAt === at && ST.phase === 'game' && step.mode === 'show' && !paused && !step.noAuto) next(); }, 12000); }
+      if (step.end && !step.noAuto) { const at = step.autoAt = now() + 12000; setTimeout(() => { if (ST.step === step && step.autoAt === at && ST.phase === 'game' && step.mode === 'show' && !paused && !step.noAuto && !step.hold) next(); }, 12000); }
     },
     // Move on by itself after ms, with a "get ready" countdown on the TV. The host can still press Next sooner.
-    auto(ms) { const s = ST.step; if (!s) return; s.autoAt = now() + ms; setTimeout(() => { if (ST.step === s && ST.phase === 'game' && !paused) next(); }, ms); },
+    auto(ms) { const s = ST.step; if (!s) return; s.autoAt = now() + ms; setTimeout(() => { if (ST.step === s && s.autoAt && ST.phase === 'game' && !paused && !s.hold) next(); }, ms); },
     get night() { return ST.night = ST.night || {}; },
     stat(pid, k, n = 1) { const st = (ST.night = ST.night || {}).stats = ST.night.stats || {}; const o = st[pid] = st[pid] || {}; o[k] = (o[k] || 0) + n; },
     award(pid, pts, step = ST.step) {
@@ -117,6 +117,8 @@ const Host = (() => {
   function admState() {
     const G = GAMES[ST.gid], N = ST.notes || {}, T = teamsOf(ST);
     return { t: 'adm', ok: 1, phase: ST.phase, arrive: !!ST.arrive, game: G ? G.title : '', label: ST.step ? (ST.step.label || '') : '', next: ST.phase === 'hub' ? '' : ST.phase === 'setup' ? 'Start game' : ST.phase === 'howto' ? 'Next tip' : ST.phase === 'gameover' ? 'Back to games' : (ST.step && ST.step.nextLabel) || (ST.step && ST.step.mode === 'input' ? 'Close answers' : 'Next'),
+      paused: ST.step ? (ST.step.mode === 'input' ? paused : !!ST.step.hold) : false, mode: ST.step ? ST.step.mode : '',
+      list: ['hub', 'gameover'].includes(ST.phase) ? GAME_ORDER.map(id => [id, GAMES[id].title, ST.history.some(h => h.gid === id)]) : null,
       secret: G && G.secret && ST.phase === 'game' ? G.secret(E, ST.step) : null,
       sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c })),
       guests: ST.order.filter(pid => P()[pid] && !P()[pid].gone).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, real: p.real || '', av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
@@ -142,8 +144,17 @@ const Host = (() => {
     } else if (m.op === 'tname' && [0, 1, 2].includes(m.i) && String(m.v || '').trim()) { teamsOf(ST).names[m.i] = String(m.v).trim().slice(0, 28); lastKey = ''; changed(); }
     else if (m.op === 'kick' && P()[m.pid]) { P()[m.pid].gone = true; ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); const c = cidOf[m.pid]; if (c) net.send(c, { t: 'kicked' }); lastKey = ''; changed(); checkAllIn(); }
     else if (m.op === 'next') next();
+    else if (m.op === 'pick' && GAMES[m.gid] && ['hub', 'gameover'].includes(ST.phase)) { ST.arrive = false; openSetup(m.gid); }
+    else if (m.op === 'pause' && ST.phase === 'game' && ST.step) {
+      const s = ST.step;
+      if (s.mode === 'input') togglePause();
+      else if (s.hold) { s.hold = false; E.auto(6000); changed(); }
+      else { s.hold = true; s.autoAt = 0; changed(); }
+    }
+    else if (m.op === 'plus' && ST.phase === 'game') addTime(15);
+    else if (m.op === 'end' && (ST.phase === 'game' || ST.phase === 'board')) endGame();
     else if (m.op === 'hat' && (ST.phase === 'hub' || ST.phase === 'gameover')) { ST.arrive = false; openSetup('hat'); }
-    else if (m.op === 'hub' && ['setup', 'howto', 'gameover'].includes(ST.phase)) toHub();
+    else if (m.op === 'hub' && ['setup', 'howto', 'gameover', 'board'].includes(ST.phase)) toHub();
     else if (m.op === 'skip' && ST.phase === 'howto') beginGame();
     else if (m.op === 'gact' && GAMES[ST.gid] && GAMES[ST.gid].hostAct) GAMES[ST.gid].hostAct(E, m.a);
     else if (m.op === 'games' && ST.phase === 'hub') { ST.arrive = false; changed(); }
@@ -195,7 +206,8 @@ const Host = (() => {
     let pid = pidOf[cid];
     if (m.t === 'hello') {
       pid = String(m.pid || '').slice(0, 20); if (!pid) return;
-      const name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 14); if (!name) return;
+      let name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 14); if (!name) return;
+      { const taken = n => Object.entries(P()).some(([q, x]) => q !== String(m.pid) && !x.gone && x.name.toLowerCase() === n.toLowerCase()); if (taken(name)) { let k = 2; while (taken(name.slice(0, 12) + ' ' + k)) k++; name = name.slice(0, 12) + ' ' + k; } }
       const av = AVATARS.includes(m.av) ? m.av : pick(AVATARS);
       if (cidOf[pid] && cidOf[pid] !== cid) delete pidOf[cidOf[pid]];
       cidOf[pid] = cid; pidOf[cid] = pid; delete sent[pid];
@@ -647,6 +659,13 @@ const Host = (() => {
   }
 
   /* ---------- boot ---------- */
+  function soundGate() {
+    if (AU.ctx && AU.ctx.state === 'running') return;
+    const g = document.createElement('button'); g.id = 'soundgate'; g.textContent = '🔊 Click anywhere to turn the sound on';
+    document.body.append(g);
+    const on = () => { AU.init(); try { VOICE.init(); } catch {} g.remove(); removeEventListener('pointerdown', on, true); removeEventListener('keydown', on, true); };
+    addEventListener('pointerdown', on, true); addEventListener('keydown', on, true);
+  }
   function welcome() {
     const saved = store.get('jj-host');
     const fresh12 = saved && saved.v === 2 && now() - saved.t < 12 * 3600e3;
@@ -687,6 +706,8 @@ const Host = (() => {
     const wj = $('#wj'); if (wj) wj.onsubmit = e => { e.preventDefault(); const c = $('#wcode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) location.href = '?room=' + c + KEEPQ; else { let er = $('.wjerr'); if (!er) { er = document.createElement('p'); er.className = 'wjerr'; wj.after(er); } er.textContent = 'Room codes are 4 letters. Check the TV.'; } };
     $('#newShow').onclick = () => begin(fresh(Array.from({ length: 4 }, () => pick(CODECH.split(''))).join('')));
     if (fresh12) $('#resume').onclick = () => { saved.players && Object.values(saved.players).forEach(p => p.seen = 0); begin(saved); };
+    // Laptop refreshed or crashed mid-party: go straight back to the room, nobody has to rejoin.
+    if (fresh12 && !small && Object.keys(saved.players || {}).length && !PARAMS.has('new')) setTimeout(() => { const b = $('#resume'); if (b) b.click(); }, 400);
   }
   function begin(state) {
     AU.init(); VOICE.init();
@@ -707,6 +728,7 @@ const Host = (() => {
       if (ST.step && ST.step.mode === 'input') resendAll();
     }, 10000);
     FX.snow(70);
+    soundGate();
     if (ST.phase === 'hub') AU.loop('jingle');
     if (ST.step && ST.step.mode === 'input') { ST.step.deadline = now() + Math.max(10000, ST.step.deadline - ST.t); }
     renderTV();
