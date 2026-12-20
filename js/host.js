@@ -25,6 +25,8 @@ const Host = (() => {
     show(step) {
       step.id = rid(6); step.mode = 'show'; step.res = step.res || {}; ST.step = step; closing = false;
       AU.loop(step.music || ''); changed();
+      // Every reveal moves on by itself after 12 s unless the game set its own timer (E.auto) or opted out.
+      if (step.end && !step.noAuto) { const at = step.autoAt = now() + 12000; setTimeout(() => { if (ST.step === step && step.autoAt === at && ST.phase === 'game' && step.mode === 'show' && !paused && !step.noAuto) next(); }, 12000); }
     },
     // Move on by itself after ms, with a "get ready" countdown on the TV. The host can still press Next sooner.
     auto(ms) { const s = ST.step; if (!s) return; s.autoAt = now() + ms; setTimeout(() => { if (ST.step === s && ST.phase === 'game' && !paused) next(); }, ms); },
@@ -117,7 +119,7 @@ const Host = (() => {
     return { t: 'adm', ok: 1, phase: ST.phase, arrive: !!ST.arrive, game: G ? G.title : '', label: ST.step ? (ST.step.label || '') : '', next: ST.phase === 'hub' ? '' : ST.phase === 'setup' ? 'Start game' : ST.phase === 'howto' ? 'Next tip' : ST.phase === 'gameover' ? 'Back to games' : (ST.step && ST.step.nextLabel) || (ST.step && ST.step.mode === 'input' ? 'Close answers' : 'Next'),
       secret: G && G.secret && ST.phase === 'game' ? G.secret(E, ST.step) : null,
       sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c })),
-      guests: ST.order.filter(pid => P()[pid]).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, real: p.real || '', av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
+      guests: ST.order.filter(pid => P()[pid] && !P()[pid].gone).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, real: p.real || '', av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
   }
   function pushAdmin(force) {
     if (!admins.size || !net) return;
@@ -138,6 +140,7 @@ const Host = (() => {
       if ('team' in m) { if (m.team === null || m.team === '') delete P()[m.pid].team; else if ([0, 1, 2].includes(+m.team)) P()[m.pid].team = +m.team; }
       ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); lastKey = ''; changed();
     } else if (m.op === 'tname' && [0, 1, 2].includes(m.i) && String(m.v || '').trim()) { teamsOf(ST).names[m.i] = String(m.v).trim().slice(0, 28); lastKey = ''; changed(); }
+    else if (m.op === 'kick' && P()[m.pid]) { P()[m.pid].gone = true; ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); const c = cidOf[m.pid]; if (c) net.send(c, { t: 'kicked' }); lastKey = ''; changed(); checkAllIn(); }
     else if (m.op === 'next') next();
     else if (m.op === 'hat' && (ST.phase === 'hub' || ST.phase === 'gameover')) { ST.arrive = false; openSetup('hat'); }
     else if (m.op === 'hub' && ['setup', 'howto', 'gameover'].includes(ST.phase)) toHub();

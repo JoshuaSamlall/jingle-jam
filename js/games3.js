@@ -385,7 +385,7 @@ GAMES.defuse = {
     const wins = Object.values(s.bombs).filter(b => b.win).length;
     if (!wins) { E.sfx('boom'); E.say(pick(['Boom. Well, that happened.', 'Kaboom! Better luck next bomb.'])); } else E.confetti(160);
     E.show({ ...s, scr: 'bombEnd', end: true, res: s.res, ph: null, nextLabel: 'Next bomb' });
-    E.later(() => { if (E.step && E.step.scr === 'bombEnd') E.next(); }, 10000);
+    E.auto(10000);
   },
   tv(E, s) {
     const tw = DEF_TWISTS[s.tw], end = s.scr === 'bombEnd';
@@ -763,7 +763,7 @@ GAMES.tune = {
     E.sfx(s.right.length ? 'cheer' : 'whoosh');
     E.later(() => E.say(`${x.t}, by ${x.a}. ${s.right.length ? s.right.length + ' got it.' : 'Nobody got it!'}`), 600);
     if (s.right.length) E.confetti(100);
-    if (E.g.n < E.g.list.length) E.later(() => { if (E.step && E.step.scr === 'treveal') E.next(); }, 8000); // next song by itself
+    E.auto(8000); // next song by itself
   },
   over() { SPOT.pause(); return ''; },
   tv(E, s) {
@@ -990,7 +990,7 @@ GAMES.taboo = {
   close(E, s) {
     const t = s.t; E.g.tot[t] = (E.g.tot[t] || 0) + s.got.length;
     for (const p of this.members(E, t)) E.res(p, { ok: s.got.length > 0, msg: `Your team got ${s.got.length} word${s.got.length === 1 ? '' : 's'}!` }, s);
-    E.show({ ...s, scr: 'tbsum', end: true, res: s.res, nextLabel: E.g.turn + 1 >= E.g.total ? 'Final scores' : 'Next team now' });
+    E.show({ ...s, scr: 'tbsum', end: true, noAuto: true, res: s.res, nextLabel: E.g.turn + 1 >= E.g.total ? 'Final scores' : 'Next team now' });
     E.say(`Time! ${this.tname(E, t)} got ${s.got.length}.`); if (s.got.length) E.sfx('cheer');
     E.later(() => { if (E.step && E.step.scr === 'tbsum') { E.g.turn++; this.cue(E); } }, 7000);
   },

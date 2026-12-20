@@ -53,11 +53,13 @@ const Remote = (() => {
       <label>Fun fact the Hat may say out loud<input data-f="fact" data-p="${g.pid}" value="${esc(g.fact)}" placeholder="optional"></label>
       ${others.length ? `<div class="rknows"><span>Already knows</span>${others.map(q => `<button type="button" class="kchip ${g.knows.includes(q.pid) ? 'on' : ''}" data-k="${g.pid}" data-q="${q.pid}">${esc(q.av)} ${esc(q.name)}</button>`).join('')}</div>` : ''}
       <label>Team<select data-team="${g.pid}"><option value="">Let the Hat decide</option>${st.teams.map((t, i) => `<option value="${i}" ${g.team === i ? 'selected' : ''}>${t.e} ${esc(t.n)}</option>`).join('')}</select></label>
+      <button type="button" class="rkick" data-kick="${g.pid}">🚪 ${esc(g.name)} left the party</button>
       <p class="rsaved" id="sv-${g.pid}"></p></details>`;
   }
   const saved = pid => { const e = $('#sv-' + pid); if (e) { e.textContent = '✓ Saved'; setTimeout(() => { if (e) e.textContent = ''; }, 1500); } };
   function onClick(e) {
     const ga = e.target.closest('[data-ga]'); if (ga) { send({ op: 'gact', a: ga.dataset.ga }); return; }
+    const kb = e.target.closest('[data-kick]'); if (kb) { if (kb.dataset.sure) { send({ op: 'kick', pid: kb.dataset.kick }); kb.textContent = 'Removed'; kb.disabled = true; } else { kb.dataset.sure = '1'; kb.textContent = 'Tap again to remove them'; setTimeout(() => { if (kb.isConnected && !kb.disabled) { delete kb.dataset.sure; kb.textContent = '🚪 Left the party'; } }, 4000); } return; }
     const go = e.target.closest('[data-go]'); if (go) { const el = document.getElementById(go.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const r = e.target.closest('[data-r]'); if (r) { send({ op: r.dataset.r }); try { navigator.vibrate && navigator.vibrate(20); } catch {} return; }
     const k = e.target.closest('.kchip');
