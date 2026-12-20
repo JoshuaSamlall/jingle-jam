@@ -4,7 +4,7 @@ GAMES.karaoke.tag = 'Someone sings. You judge.';
 GAMES.emoji.tag = 'Guyanese things, soca, Christmas.';
 GAME_ORDER.splice(0, GAME_ORDER.length, 'hat', 'longgame', 'roomknows', 'mind', 'hotseat', 'defuse', 'photo', 'sleigh', 'poker', 'tune', 'taboo', 'emoji', 'doodle', 'missions', 'karaoke', 'awards');
 const peopleOf = (E, list, pid) => list.filter(p => p !== pid).map(p => ({ pid: p, name: E.name(p), av: E.p(p).av, col: E.p(p).col }));
-const SPEED = (a, s) => clamp(1 - a.t / s.total, 0, 1);
+const SPEED = (a, s) => .5; // No speed bonuses: phone lag made them unfair (Joshua). Everyone who's right gets the same.
 
 /* ================= Mind-Blown Trivia (with wagers) ================= */
 GAMES.mind = {
@@ -91,7 +91,7 @@ GAMES.roomknows = {
     if (s.scr === 'rsurvey') {
       for (const [pid, a] of Object.entries(s.ans)) { const sv = E.night.survey[pid] = E.night.survey[pid] || {}; Object.assign(sv, a.v); E.res(pid, { ok: true, msg: 'Answers locked. Watch the TV…' }, s); }
       E.g.qs = this.build(E);
-      E.show({ scr: 'rintro', n: Object.keys(s.ans).length, label: 'Survey complete' }); E.sfx('ding');
+      E.show({ scr: 'rintro', n: Object.keys(s.ans).length, label: 'Survey complete' }); E.sfx('ding'); E.auto(8000);
       E.say('Survey complete. Now let\'s see how well you know each other.');
       return;
     }
@@ -99,14 +99,14 @@ GAMES.roomknows = {
     if (s.scr === 'rwho') {
       for (const pid of s.who) {
         const a = s.ans[pid];
-        if (a && q.right.includes(a.v)) { E.award(pid, 500 + Math.round(200 * SPEED(a, s)), s); E.res(pid, { ok: true, msg: 'You know this room!' }, s); E.stat(pid, 'roomright'); }
+        if (a && q.right.includes(a.v)) { E.award(pid, 600, s); E.res(pid, { ok: true, msg: 'You know this room!' }, s); E.stat(pid, 'roomright'); }
         else E.res(pid, { ok: false, msg: a ? `It was ${q.right.map(E.name).join(' & ')}` : 'Too slow!' }, s);
       }
     } else {
       const guesses = s.who.filter(p => s.ans[p]).map(p => [p, Math.abs(s.ans[p].v - q.value)]).sort((a, b) => a[1] - b[1]);
       guesses.forEach(([p, off], i) => { const pts = off === 0 ? 800 : [500, 350, 250][i] || 100; E.award(p, pts, s); E.res(p, { ok: i < 3, msg: off === 0 ? 'Bang on!' : `Off by ${fmt(+off.toFixed(1))}` }, s); });
     }
-    E.show({ ...s, scr: s.scr + 'Reveal', end: true, res: s.res, ph: null }); E.sfx('drumroll');
+    E.show({ ...s, scr: s.scr + 'Reveal', end: true, res: s.res, ph: null }); E.sfx('drumroll'); E.auto(11000);
   },
   build(E) {
     const sv = E.night.survey, ids = E.g.ids, out = [];
@@ -271,7 +271,7 @@ GAMES.missions = {
 };
 
 /* ================= Defuse (co-op) ================= */
-function defuseClues(code) {
+function defuseClues(code, SYMS) {
   const L = code.length, all = [];
   const cands = []; (function gen(pre) { if (pre.length === L) { cands.push(pre); return; } for (const s of SYMS) gen(pre.concat(s)); })([]);
   const pos = ['1st', '2nd', '3rd', '4th', '5th'];
@@ -299,58 +299,109 @@ function defuseClues(code) {
   }
   return { clues: used.map(c => c.t), extra: pool.map(c => c.t) };
 }
+// Each team gets its own bomb, its own code and its own clues, split only among that team's phones.
+const DEF_SETS = [
+  { n: 'Christmas', s: ['🎄', '⭐', '🔔', '🎁', '❄️', '🦌', '🕯️'] },
+  { n: 'Guyana', s: ['🥥', '🌶️', '🐟', '🍍', '🛶', '🦜', '🐆'] },
+  { n: 'Party', s: ['🍕', '🎤', '🍹', '🎉', '🎲', '🕺', '🍰'] },
+  { n: 'Jungle', s: ['🐍', '🦥', '🌺', '🌊', '🐒', '🍌', '🦋'] },
+];
+const DEF_TWISTS = {
+  standard: { n: 'Standard bomb', d: 'Green dots show symbols in the right spot.' },
+  mirror: { n: '🔁 Mirror bomb', d: 'The clues are true, but you must enter the code BACKWARDS.' },
+  blackout: { n: '🌑 Blackout bomb', d: 'No green dots. Wrong codes only show a strike. Be sure before you enter!' },
+  fuse: { n: '⏱️ Short fuse', d: 'Shorter code, 30 seconds less. Move fast!' },
+};
 GAMES.defuse = {
-  title: 'Defuse', tag: 'Co-op bomb. Split clues.', color: '#e63946', min: 2,
+  title: 'Defuse', tag: 'Team bombs. Split clues.', color: '#e63946', min: 2,
   icon: ICON('<circle cx="28" cy="38" r="18"/><path d="M40 24l8-8M46 10l4 4M52 8l2-2M54 14l3 1"/>'),
-  how: ['A bomb appears on the TV with a secret code of symbols.', 'Each phone shows DIFFERENT clues. Nobody can solve it alone: read yours out loud!', 'Anyone can punch in the code. Wrong codes cost a strike. Three strikes, or time runs out: BOOM.'],
+  how: ['Every team gets its own bomb with a secret code. Each phone on your team shows DIFFERENT clues.', 'Nobody can solve it alone. Huddle with YOUR team and share clues quietly, not with the other teams!', 'Anyone on the team can enter the code. Wrong codes cost a strike. Three strikes or time up: BOOM. Each bomb is a new type, so read the twist on the TV.'],
   options: [{ k: 'time', label: 'Fuse', def: 120, choices: [[90, '90 s'], [120, '2 min'], [180, '3 min']] }],
-  say: 'Defuse! Everyone has different clues. Work together or we all go boom.',
+  say: 'Defuse! Every team has its own bomb. Keep your clues inside your team.',
   boardEvery: 3,
-  start(E) { E.g.n = 0; this.advance(E); },
+  start(E) {
+    E.g.n = 0; E.g.sets = shuffle(DEF_SETS.slice());
+    E.g.twists = ['standard'].concat(shuffle(['mirror', 'blackout', 'fuse'])).concat(shuffle(['mirror', 'blackout', 'fuse', 'standard']));
+    this.advance(E);
+  },
+  teams(E) {
+    const all = E.players().map(p => p.pid);
+    if (all.length < 4) return [{ t: -1, m: all }];
+    const map = {}; all.forEach((p, i) => { const tm = E.p(p).team; map[p] = tm !== undefined && tm !== null ? tm : i % 3; });
+    return [0, 1, 2].map(t => ({ t, m: all.filter(p => map[p] === t) })).filter(x => x.m.length);
+  },
   advance(E) {
     const g = E.g; g.n++;
-    const L = g.n >= 3 ? 5 : 4;
-    const code = Array.from({ length: L }, () => pick(SYMS));
-    const { clues, extra } = defuseClues(code);
-    const ps = shuffle(E.players().map(p => p.pid)), intel = {};
-    ps.forEach(p => intel[p] = []);
-    clues.forEach((c, i) => intel[ps[i % ps.length]].push(c));
-    let k = 0; ps.forEach(p => { if (!intel[p].length && extra[k]) intel[p].push(extra[k++]); });
-    E.open({ scr: 'bomb', code, intel, L, strikes: 0, tries: [], time: E.opts.time + (L - 4) * 30, label: `Bomb ${g.n}`, music: 'think', nextLabel: 'Give up', timer: false });
+    const tw = g.twists[(g.n - 1) % g.twists.length], set = g.sets[(g.n - 1) % g.sets.length];
+    const L = tw === 'fuse' ? 4 : g.n >= 2 ? 5 : 4;
+    const syms = set.s.slice(0, g.n >= 3 ? 7 : 6);
+    const bombs = {};
+    for (const { t, m } of this.teams(E)) {
+      const code = Array.from({ length: L }, () => pick(syms));
+      const { clues, extra } = defuseClues(code, syms);
+      const ps = shuffle(m.slice()), intel = {};
+      ps.forEach(p => intel[p] = []);
+      clues.forEach((c, i) => intel[ps[i % ps.length]].push(c));
+      let k = 0; ps.forEach(p => { if (!intel[p].length && extra[k]) intel[p].push(extra[k++]); });
+      bombs[t] = { t, m, code, intel, strikes: 0, tries: [], win: null, out: false };
+    }
+    const time = E.opts.time + (L - 4) * 30 - (tw === 'fuse' ? 30 : 0);
+    E.open({ scr: 'bomb', bombs, L, syms, tw, set: set.n, time, label: `Bomb ${g.n} · ${DEF_TWISTS[tw].n}`, music: 'think', nextLabel: 'Time’s up', timer: false, noTally: true,
+      doneCheck: st => Object.values(st.bombs).every(b => b.win || b.out) });
+    E.say(`Bomb ${g.n}. ${DEF_TWISTS[tw].n.replace(/^\W+/, '')}. ${DEF_TWISTS[tw].d}`);
   },
+  bombOf(s, pid) { return Object.values(s.bombs).find(b => b.m.includes(pid)); },
   phone(E, s, pid) {
-    if (s.scr === 'bomb' && s.mode === 'input') return { scr: 'keypad', clues: s.intel[pid] || ['You have no clue! Listen to the others and punch in the code.'], syms: SYMS, L: s.L, n: s.tries.length, strikes: s.strikes, answered: null };
-    return null;
+    if (s.scr !== 'bomb' || s.mode !== 'input') return null;
+    const b = this.bombOf(s, pid);
+    if (!b) return { scr: 'wait', title: 'You joined mid-bomb', sub: 'Help your team out loud. You’re in from the next bomb.' };
+    if (b.win || b.out) return { scr: 'wait', ok: !!b.win, title: b.win ? 'Your bomb is DEFUSED! 🎉' : 'BOOM 💥', sub: 'Wait for the other teams…' };
+    const tw = DEF_TWISTS[s.tw], T = teamInfo(E.st, b.t);
+    return { scr: 'keypad', clues: b.intel[pid] && b.intel[pid].length ? b.intel[pid] : ['You have no clue! Listen to your team and punch in the code.'], syms: s.syms, L: s.L, n: b.tries.length, strikes: b.strikes, answered: null,
+      twist: (T ? `${T.e} ${T.n} bomb · ` : '') + tw.n + ': ' + tw.d, last: s.tw === 'blackout' || !b.tries.length ? '' : b.tries[b.tries.length - 1].c.join('') + ' ' + '🟢'.repeat(b.tries[b.tries.length - 1].exact) };
   },
   accept(E, s, pid, d) {
     if (s.scr !== 'bomb' || s.mode !== 'input') return false;
-    const c = Array.isArray(d && d.code) ? d.code.map(String) : null;
-    if (!c || c.length !== s.L || c.some(x => !SYMS.includes(x))) return false;
-    const exact = c.filter((x, i) => x === s.code[i]).length;
-    s.tries.push({ pid, c, exact });
-    if (exact === s.L) { s.win = pid; s.deadline = Date.now(); E.sfx('ding'); return true; }
-    s.strikes++; E.sfx('buzz'); E.stat(pid, 'wrongcode');
-    if (s.strikes >= 3) s.deadline = Date.now();
-    E.changed(); return false;
+    const b = this.bombOf(s, pid); if (!b || b.win || b.out) return false;
+    let c = Array.isArray(d && d.code) ? d.code.map(String) : null;
+    if (!c || c.length !== s.L || c.some(x => !s.syms.includes(x))) return false;
+    const cmp = s.tw === 'mirror' ? c.slice().reverse() : c;
+    const exact = cmp.filter((x, i) => x === b.code[i]).length;
+    b.tries.push({ pid, c, exact });
+    if (exact === s.L) { b.win = pid; b.at = Date.now(); E.sfx('ding'); E.confetti(80); E.say(`${this.tname(E, b)} defused their bomb!`); }
+    else { b.strikes++; E.sfx('buzz'); E.stat(pid, 'wrongcode'); if (b.strikes >= 3) { b.out = true; E.sfx('boom'); E.say(`${this.tname(E, b)}… boom.`); } }
+    if (b.win || b.out) s.ans['_' + b.t] = { v: 1, t: 0 }; // lets the round end as soon as every bomb is settled
+    E.changed(); return true;
   },
+  tname(E, b) { const T = teamInfo(E.st, b.t); return T ? T.n : 'The team'; },
   close(E, s) {
-    const left = Math.max(0, s.deadline - s.start), win = !!s.win;
-    if (win) {
-      const k = clamp(1 - (Date.now() - s.start) / s.total, 0, 1);
-      for (const p of s.who) { E.award(p, 400 + Math.round(600 * k) - s.strikes * 50, s); E.res(p, { ok: true, msg: 'Bomb defused! Team win' }, s); }
-      E.award(s.win, 300, s); E.res(s.win, { msg: 'You cut the right wire! +300 hero bonus' }, s); E.stat(s.win, 'hero');
-      E.confetti(220); E.say(`Defused! ${E.name(s.win)} saved us all.`);
-    } else { s.who.forEach(p => E.res(p, { ok: false, msg: 'BOOM. Everyone loses.' }, s)); E.sfx('boom'); E.say(pick(['Boom. Well, that happened.', 'Kaboom! Better luck next bomb.'])); }
-    E.show({ ...s, scr: 'bombEnd', won: win, end: true, res: s.res, ph: null, nextLabel: null });
+    for (const b of Object.values(s.bombs)) {
+      if (b.win) {
+        const k = clamp(1 - (b.at - s.start) / s.total, 0, 1);
+        for (const p of b.m) { E.award(p, 400 + Math.round(600 * k) - b.strikes * 50, s); E.res(p, { ok: true, msg: 'Your bomb is defused! Team win' }, s); }
+        E.award(b.win, 300, s); E.res(b.win, { msg: 'You entered the code! +300 hero bonus' }, s); E.stat(b.win, 'hero');
+      } else b.m.forEach(p => E.res(p, { ok: false, msg: 'BOOM. Your team’s bomb went off.' }, s));
+    }
+    const wins = Object.values(s.bombs).filter(b => b.win).length;
+    if (!wins) { E.sfx('boom'); E.say(pick(['Boom. Well, that happened.', 'Kaboom! Better luck next bomb.'])); } else E.confetti(160);
+    E.show({ ...s, scr: 'bombEnd', end: true, res: s.res, ph: null, nextLabel: 'Next bomb' });
+    E.later(() => { if (E.step && E.step.scr === 'bombEnd') E.next(); }, 10000);
   },
   tv(E, s) {
-    const slots = s.code.map((c, i) => `<span class="slot">${s.scr === 'bombEnd' ? c : '?'}</span>`).join('');
-    const tries = s.tries.slice(-6).reverse().map(t => `<div class="try">${E.av(t.pid, 'xs')}<span class="tc">${t.c.join('')}</span><span class="ex">${'🟢'.repeat(t.exact)}${'⚫'.repeat(s.L - t.exact)}</span></div>`).join('');
-    if (s.scr === 'bombEnd') return `<div class="x-bomb ${s.won ? 'won' : 'boom'}"><div class="bombface"><div class="slots">${slots}</div><h2>${s.won ? 'DEFUSED' : 'BOOM'}</h2></div>${s.won ? `<p class="fact big">${E.chip(s.win)} entered the code with ${3 - s.strikes} strike${s.strikes === 2 ? '' : 's'} to spare</p>` : '<p class="fact big">The code is shown above. Next time!</p>'}</div>`;
-    return `<div class="x-bomb"><div class="bombface"><div class="wires"><i></i><i></i><i></i><i></i></div><div class="lcd" id="bombclock"></div><div class="slots">${slots}</div>
-      <div class="strikes">${[0, 1, 2].map(i => `<span class="${i < s.strikes ? 'on' : ''}">✕</span>`).join('')}</div></div>
-      <div class="tries"><h3>Attempts <small>🟢 = right symbol, right spot</small></h3>${tries || '<p class="muted">Read your clues out loud. Anyone can enter the code.</p>'}</div></div>`;
+    const tw = DEF_TWISTS[s.tw], end = s.scr === 'bombEnd';
+    const panel = b => {
+      const T = teamInfo(E.st, b.t) || { n: 'Everyone', c: '#e63946', e: '💣' };
+      const slots = b.code.map(c => `<span class="slot">${end || b.win || b.out ? c : '?'}</span>`).join('');
+      const tries = b.tries.slice(-3).reverse().map(t => `<div class="try">${E.av(t.pid, 'xs')}<span class="tc">${t.c.join('')}</span><span class="ex">${s.tw === 'blackout' ? (t.exact === s.L ? '✅' : '✕') : '🟢'.repeat(t.exact) + '⚫'.repeat(s.L - t.exact)}</span></div>`).join('');
+      const state = b.win ? 'won' : b.out ? 'boom' : end ? 'boom' : '';
+      return `<div class="dpanel ${state}" style="--tc:${T.c}"><h3>${T.e} ${esc(T.n)}</h3><div class="bombface sm"><div class="slots">${slots}</div>
+        <div class="strikes">${[0, 1, 2].map(i => `<span class="${i < b.strikes ? 'on' : ''}">✕</span>`).join('')}</div>${b.win ? '<b class="dres ok">DEFUSED</b>' : b.out || end ? '<b class="dres">BOOM</b>' : ''}</div>
+        <div class="tries sm">${tries || '<p class="muted">Share clues with your team only.</p>'}</div></div>`;
+    };
+    return `<div class="x-defuse"><div class="dtop"><span class="dtw">${esc(tw.n)}</span><span class="muted">${esc(tw.d)}</span>${end ? '' : '<b class="lcd" id="bombclock"></b>'}</div>
+      <div class="dpanels n${Object.keys(s.bombs).length}">${Object.values(s.bombs).map(panel).join('')}</div></div>`;
   },
+  tvKey: s => '|' + Object.values(s.bombs || {}).map(b => b.tries.length + (b.win ? 'w' : '') + (b.out ? 'o' : '')).join(','),
   after(E, s) { if (s.scr === 'bomb') { clearInterval(GAMES.defuse._t); GAMES.defuse._t = setInterval(() => { const el = document.getElementById('bombclock'); if (!el || E.step !== s) return clearInterval(GAMES.defuse._t); const l = Math.max(0, E.left()); el.textContent = `${Math.floor(l / 60000)}:${String(Math.floor(l / 1000) % 60).padStart(2, '0')}`; el.classList.toggle('hot', l < 15000); }, 250); } }
 };
 
@@ -632,10 +683,36 @@ GAMES.awards = {
 };
 
 /* ================= Name That Tune (host plays the music; everyone answers on a timer, so phone speed doesn't matter) ================= */
+// The laptop plays each song itself through a hidden Spotify player, so the answer always matches what's playing
+// and nothing about the song shows on the TV. Without a Spotify login the laptop plays a 30-second preview.
+const SPOT = {
+  api: null, ctl: null, uri: '', want: false, loading: false, ok: false, err: '',
+  init() {
+    if (this.loading || this.api) return; this.loading = true;
+    window.onSpotifyIframeApiReady = API => { this.api = API; this.make(); };
+    const sc = document.createElement('script'); sc.src = 'https://open.spotify.com/embed/iframe-api/v1'; sc.async = true;
+    sc.onerror = () => { this.err = 'Spotify did not load. Check the laptop’s internet.'; this.loading = false; };
+    document.head.append(sc);
+  },
+  make() {
+    let h = $('#spotHost'); if (!h) { h = document.createElement('div'); h.id = 'spotHost'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); }
+    const el = document.createElement('div'); h.append(el);
+    this.api.createController(el, { uri: this.uri || 'spotify:track:6crugCWXWcKcdwfht3taFT', width: 300, height: 80 }, c => {
+      this.ctl = c;
+      c.addListener('ready', () => { if (this.want) try { c.play(); } catch {} });
+      c.addListener('playback_update', e => { if (e && e.data && e.data.position > 0) this.ok = true; });
+      if (this.want && this.uri) this.play(this.uri);
+    });
+  },
+  play(uri) { this.uri = uri; this.want = true; this.ok = false; if (!this.ctl) return this.init(); try { this.ctl.loadUri(uri); this.ctl.play(); } catch {} },
+  again() { if (this.ctl) try { this.ctl.seek(0); this.ctl.resume(); } catch {} else if (this.uri) this.play(this.uri); },
+  pause() { this.want = false; if (this.ctl) try { this.ctl.pause(); } catch {} },
+};
+const spLink = x => x.sp ? 'https://open.spotify.com/track/' + x.sp : 'https://open.spotify.com/search/' + encodeURIComponent(x.t + ' ' + x.a);
 GAMES.tune = {
   title: 'Name That Tune', tag: 'Soca, chutney, Christmas. Name it!', color: '#00bbf9',
   icon: ICON('<path d="M24 46V14l28-6v32"/><circle cx="18" cy="46" r="6"/><circle cx="46" cy="40" r="6"/>'),
-  how: ['The host plays a song on the speakers: soca, chutney, Guyanese classics and Christmas hits.', 'Everyone picks the right title on their phone before the timer runs out. No racing, so slow Wi-Fi doesn’t matter.', 'Right answers score 500. Then the TV reveals the song.'],
+  how: ['The TV plays a mystery song: soca, chutney, Guyanese classics and Christmas hits.', 'Everyone picks the right title on their phone before the timer runs out. No racing, so slow Wi-Fi doesn’t matter.', 'Right answers score 500. Then the TV reveals the song.'],
   options: [
     { k: 'genres', label: 'Music', multi: true, def: ['soca', 'chutney', 'guyana', 'xmas'], choices: Object.entries(TUNE_GENRES) },
     { k: 'n', label: 'Songs', def: 15, choices: [[10, '10'], [15, '15'], [20, '20'], [40, 'All']] },
@@ -644,31 +721,38 @@ GAMES.tune = {
   say: 'Name That Tune! Ears open.',
   boardEvery: 5,
   start(E) {
-    const pool = TUNES.map((x, i) => i).filter(i => E.opts.genres.includes(TUNES[i].g));
-    E.g.list = shuffle(pool).slice(0, E.opts.n); E.g.n = 0;
-    E.show({ scr: 'tready', label: 'Get the music ready', nextLabel: 'First song' });
-    E.later(() => E.say('Host, open your track list. Everyone else, no peeking!'), 900);
+    SPOT.init();
+    const pool = TUNES.map((x, i) => i).filter(i => TUNES[i].sp && E.opts.genres.includes(TUNES[i].g));
+    const fresh = pool.filter(i => !(E.st.used.tunes || []).includes(i));
+    E.g.list = shuffle(fresh.length >= Math.min(E.opts.n, pool.length) ? fresh : pool).slice(0, E.opts.n); E.g.n = 0;
+    E.show({ scr: 'tready', label: 'Name That Tune', nextLabel: 'Play the first song' });
+    E.later(() => E.say('Turn the speakers up. The TV picks the songs. You just name them.'), 900);
   },
   advance(E) {
-    const s0 = E.step;
-    if (s0 && s0.scr === 'tcue') return this.ask(E, s0.idx);
-    if (E.g.n >= E.g.list.length) return E.finish();
-    const idx = E.g.list[E.g.n++];
-    E.show({ scr: 'tcue', idx, label: `Song ${E.g.n} of ${E.g.list.length}`, nextLabel: 'Song’s playing: start the clock' });
-    E.say(`Song ${E.g.n}. Host, hit play!`);
+    if (E.g.n >= E.g.list.length) { SPOT.pause(); return E.finish(); }
+    const idx = E.g.list[E.g.n++]; (E.st.used.tunes = E.st.used.tunes || []).push(idx);
+    SPOT.play('spotify:track:' + TUNES[idx].sp);
+    this.ask(E, idx);
   },
   ask(E, idx) {
     const x = TUNES[idx];
-    const same = TUNES.filter(y => y !== x && y.g === x.g), other = TUNES.filter(y => y !== x && y.g !== x.g);
+    const same = TUNES.filter(y => y !== x && y.g === x.g && y.sp), other = TUNES.filter(y => y !== x && y.g !== x.g && y.sp);
     const decoys = shuffle(same).slice(0, 3); while (decoys.length < 3) decoys.push(other.splice(Math.floor(Math.random() * other.length), 1)[0]);
     const opts = shuffle([x, ...decoys]).map(y => y.t);
     E.open({ scr: 'tune', idx, genre: TUNE_GENRES[x.g], opts, correct: opts.indexOf(x.t), time: E.opts.time, music: false, label: `Song ${E.g.n} of ${E.g.list.length}`, nextLabel: 'Reveal now',
       ph: { scr: 'choice', prompt: 'Which song is playing?', opts } });
   },
+  // Shown only on the host's phone remote, never on the TV.
+  secret(E, s) {
+    if (!s || s.idx === undefined) return null;
+    const x = TUNES[s.idx];
+    return { text: `Now playing: “${x.t}” by ${x.a}`, link: spLink(x), linkText: 'Open in Spotify', acts: [['replay', '↺ Restart the song'], ['stop', '⏸ Stop the music']] };
+  },
+  hostAct(E, op) { if (op === 'replay') SPOT.again(); if (op === 'stop') SPOT.pause(); },
+  key(E, s, k) { if (k === 'r') { SPOT.again(); return true; } return false; },
   validate(E, s, pid, d) { const i = +d; return Number.isInteger(i) && i >= 0 && i < s.opts.length ? i : null; },
-  click(E, s, ds) { if (ds.gact === 'list') this.openList(E); },
-  openList(E) { const w = open('', '_blank'); if (!w) return; w.document.write(tuneListHTML(E.g.list)); w.document.close(); },
   close(E, s) {
+    if (!s || s.idx === undefined) { SPOT.pause(); return; }
     const x = TUNES[s.idx]; s.right = [];
     for (const p of s.who) {
       const a = s.ans[p];
@@ -679,24 +763,24 @@ GAMES.tune = {
     E.sfx(s.right.length ? 'cheer' : 'whoosh');
     E.later(() => E.say(`${x.t}, by ${x.a}. ${s.right.length ? s.right.length + ' got it.' : 'Nobody got it!'}`), 600);
     if (s.right.length) E.confetti(100);
+    if (E.g.n < E.g.list.length) E.later(() => { if (E.step && E.step.scr === 'treveal') E.next(); }, 8000); // next song by itself
   },
+  over() { SPOT.pause(); return ''; },
   tv(E, s) {
-    if (s.scr === 'tready') return `<div class="center x-tready"><div class="bigemoji">🎵</div><h2>Host: get the music ready</h2>
-      <p class="muted big">Open your private track list (keep it off the TV, or scan its QR to have it on your phone). Each round: press play on the song, then press Space to start the clock.</p>
-      <button class="big go" data-gact="list">Open track list</button></div>`;
-    if (s.scr === 'tcue') return `<div class="center x-tune"><div class="bigemoji">🎧</div><h2>Song ${E.g.n}: host, press play!</h2><p class="muted big">Then press Space to start the clock.</p><button class="cbtn ghost tlist" data-gact="list">🎵 Track list</button></div>`;
+    if (s.scr === 'tready') return `<div class="center x-tready"><div class="bigemoji">🎵</div><h2>Turn the speakers up!</h2>
+      <p class="muted big">The TV plays a mystery song. Pick its title on your phone before the timer runs out.</p></div>`;
     const x = TUNES[s.idx];
     if (s.scr === 'treveal') return `<div class="center x-treveal"><div class="vinyl spin"></div><p class="tgenre">${esc(s.genre)}</p><h2 class="ttitle">${esc(x.t)}</h2><p class="tartist">${esc(x.a)}</p>${x.f ? `<p class="fact">${esc(x.f)}</p>` : ''}
       ${s.right.length ? `<div class="twins">${s.right.map(p => E.chip(p)).join('')}</div>` : '<p class="muted big">Nobody got it!</p>'}</div>`;
     const n = Object.keys(s.ans).length;
-    return `<div class="center x-tune"><p class="tgenre">${esc(s.genre)}</p><div class="eq">${'<i></i>'.repeat(9)}</div><h2>Name that tune!</h2><p class="muted big">Pick the title on your phone. <b id="tcount">${n}</b> answered.</p></div>`;
+    return `<div class="center x-tune"><p class="tgenre">${esc(s.genre)}</p><div class="eq">${'<i></i>'.repeat(9)}</div><h2>Name that tune!</h2><p class="muted big">Pick the title on your phone. <b id="tcount">${n}</b> answered.</p><p class="muted tnosound" id="tnosound" hidden>No sound? Press <b>R</b> to restart the song.</p></div>`;
   },
-  tvLive(E, s) { const c = $('#tcount'); if (c) c.textContent = Object.keys(s.ans || {}).length; },
+  tvLive(E, s) { const c = $('#tcount'); if (c) c.textContent = Object.keys(s.ans || {}).length; const ns = $('#tnosound'); if (ns && s.scr === 'tune') ns.hidden = SPOT.ok || Date.now() - s.start < 6000; },
 };
 
 /* ================= Teams + the Sorting Hat ================= */
-const TEAM_DEF = [{ n: 'Griffinwhore', c: '#e63946', e: '🦁' }, { n: 'Slide-it-in', c: '#2ec4b6', e: '🐍' }, { n: 'Huffle-Puff-Puff-Pass', c: '#ffc94a', e: '🦡' }];
-const teamsOf = st => { st.teams = st.teams || { names: TEAM_DEF.map(t => t.n), sorted: false }; return st.teams; };
+const TEAM_DEF = [{ n: 'Griffinwhore', c: '#e63946', e: '🦁' }, { n: 'Slither-Inch', c: '#2ec4b6', e: '🐍' }, { n: 'Huffle-Puff-Puff-Pass', c: '#ffc94a', e: '🦡' }];
+const teamsOf = st => { st.teams = st.teams || { names: TEAM_DEF.map(t => t.n), sorted: false }; if (st.teams.names[1] === 'Slide-it-in') st.teams.names[1] = 'Slither-Inch'; return st.teams; };
 const teamInfo = (st, i) => i === undefined || i === null || i < 0 ? null : { i, n: teamsOf(st).names[i] || TEAM_DEF[i].n, c: TEAM_DEF[i].c, e: TEAM_DEF[i].e };
 // Who-knows-who comes from the host's notes. The hat keeps people who know each other apart and the teams even.
 function hatAssign(st, pids) {
@@ -848,8 +932,18 @@ GAMES.taboo = {
     if (E.g.turn >= E.g.total) return E.show({ scr: 'tbend', label: 'Final scores', end: false, nextLabel: 'Finish' });
     const t = E.g.teams[E.g.turn % E.g.teams.length], m = this.members(E, t);
     const gi = E.g.giverIdx[t] = ((E.g.giverIdx[t] ?? -1) + 1) % m.length, giver = m[gi];
-    E.show({ scr: 'tbcue', t, giver, label: `Turn ${E.g.turn + 1} of ${E.g.total}`, nextLabel: 'Start the clock' });
-    E.say(`${teamInfo(E.st, t) ? teamInfo(E.st, t).n : 'Team ' + (t + 1)}! ${E.name(giver)}, you’re describing. Grab your phone.`);
+    // Hands-free: 30 seconds to get ready, ticking louder as it runs out, then the turn starts by itself.
+    const goAt = Date.now() + 30000;
+    E.show({ scr: 'tbcue', t, giver, goAt, label: `Turn ${E.g.turn + 1} of ${E.g.total}`, nextLabel: 'Start now' });
+    E.say(`${teamInfo(E.st, t) ? teamInfo(E.st, t).n : 'Team ' + (t + 1)}! ${E.name(giver)}, you’re describing. Grab your phone. 30 seconds.`);
+    const step = () => {
+      const left = Math.max(0, Math.ceil((goAt - Date.now()) / 1000));
+      const el = $('#tbcd'); if (el) { el.textContent = left; el.classList.toggle('hot', left <= 5); }
+      if (left <= 0) { E.sfx('stamp'); return this.go(E, t, giver); }
+      if (left <= 10 || left % 2 === 0) E.tick(1 - left / 30);
+      E.later(step, 1000);
+    };
+    E.later(step, 1000);
   },
   advance(E) {
     const s0 = E.step;
@@ -869,33 +963,45 @@ GAMES.taboo = {
     const c = TABOO[s.card];
     if (pid === s.giver) return { scr: 'tgive', d: c.w, b: c.b, n: s.ci };
     if (E.g.team[pid] === s.t) return { scr: 'wait', title: 'Shout your guesses!', sub: `${E.name(s.giver)} is describing. ✓ ${s.got.length} so far` };
-    return { scr: 'tfoul', d: c.w, b: c.b, n: s.ci, who: E.name(s.giver) };
+    const pd = s.pend ? (s.pend.by === pid ? 'mine' : E.g.team[pid] === E.g.team[s.pend.by] ? 'confirm' : 'other') : '';
+    return { scr: 'tfoul', d: c.w, b: c.b, n: s.ci, who: E.name(s.giver), pend: pd, pby: s.pend ? E.name(s.pend.by) : '', pk: s.pend ? s.pend.k : 0 };
   },
+  // A foul only counts once a teammate of the caller confirms it, so nobody can spam FOUL.
+  foul(E, s, by) { s.pend = null; s.foul++; E.award(s.giver, -50, s); E.stat(s.giver, 'fouls'); E.stat(by, 'foulcaller'); E.sfx('bad'); E.say('Foul!'); s.lastFoul = E.name(by); s.ci++; s.card = this.card(E); E.changed(); },
   accept(E, s, pid, d) {
-    if (s.scr !== 'taboo' || !d || d.n !== s.ci) return false;
+    if (s.scr !== 'taboo' || !d || (d.k !== 'confirm' && d.k !== 'nofoul' && d.n !== s.ci)) return false;
     const c = TABOO[s.card];
     if (d.k === 'got' && pid === s.giver) {
       s.got.push(c.w); this.members(E, s.t).forEach(p => E.award(p, 50, s)); E.stat(s.giver, 'taboo'); E.sfx('ding');
     } else if (d.k === 'skip' && pid === s.giver) { s.skip++; E.sfx('whoosh'); }
-    else if (d.k === 'foul' && E.g.team[pid] !== s.t) { s.foul++; E.award(s.giver, -50, s); E.stat(s.giver, 'fouls'); E.stat(pid, 'foulcaller'); E.sfx('bad'); E.say('Foul!'); s.lastFoul = E.name(pid); }
+    else if (d.k === 'foul' && E.g.team[pid] !== s.t) {
+      if (s.pend) return false;
+      const mates = E.players().map(p => p.pid).filter(q => q !== pid && E.g.team[q] === E.g.team[pid]);
+      if (!mates.length) { this.foul(E, s, pid); return false; } // a team of one can't get a second opinion
+      const k = (s.pk = (s.pk || 0) + 1); s.pend = { by: pid, k }; E.sfx('buzz'); E.changed();
+      E.later(() => { if (E.step === s && s.pend && s.pend.k === k) { s.pend = null; E.changed(); } }, 9000);
+      return false;
+    } else if (d.k === 'confirm' && s.pend && d.pk === s.pend.k && pid !== s.pend.by && E.g.team[pid] === E.g.team[s.pend.by]) { this.foul(E, s, s.pend.by); return false; }
+    else if (d.k === 'nofoul' && s.pend && d.pk === s.pend.k && pid !== s.pend.by && E.g.team[pid] === E.g.team[s.pend.by]) { s.pend = null; E.changed(); return false; }
     else return false;
     s.ci++; s.card = this.card(E); E.changed(); return false;
   },
-  tvKey: s => '|' + (s.ci || ''),
+  tvKey: s => '|' + (s.ci || '') + (s.pend ? 'p' + s.pend.k : ''),
   close(E, s) {
     const t = s.t; E.g.tot[t] = (E.g.tot[t] || 0) + s.got.length;
     for (const p of this.members(E, t)) E.res(p, { ok: s.got.length > 0, msg: `Your team got ${s.got.length} word${s.got.length === 1 ? '' : 's'}!` }, s);
-    E.show({ ...s, scr: 'tbsum', end: true, res: s.res, nextLabel: 'Next team' });
+    E.show({ ...s, scr: 'tbsum', end: true, res: s.res, nextLabel: E.g.turn + 1 >= E.g.total ? 'Final scores' : 'Next team now' });
     E.say(`Time! ${this.tname(E, t)} got ${s.got.length}.`); if (s.got.length) E.sfx('cheer');
+    E.later(() => { if (E.step && E.step.scr === 'tbsum') { E.g.turn++; this.cue(E); } }, 7000);
   },
   tv(E, s) {
     const T = teamInfo(E.st, s.t) || { n: this.tname(E, s.t), c: TEAM_DEF[s.t] ? TEAM_DEF[s.t].c : '#ff7a00', e: '' };
-    if (s.scr === 'tbcue') return `<div class="center x-taboo"><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><div class="tbz">${E.av(s.giver, 'xl')}<h2>${esc(E.name(s.giver))} is describing</h2></div><p class="muted big">Teammates shout guesses. Other teams: watch for banned words and hit FOUL on your phone.</p></div>`;
+    if (s.scr === 'tbcue') return `<div class="center x-taboo"><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><div class="tbz">${E.av(s.giver, 'xl')}<h2>${esc(E.name(s.giver))} is describing</h2></div><div class="tbcd" id="tbcd">${Math.max(0, Math.ceil(((s.goAt || Date.now()) - Date.now()) / 1000))}</div><p class="muted big">Starts by itself. Teammates shout guesses. Other teams: watch for banned words and hit FOUL.</p></div>`;
     if (s.scr === 'tbend') { const rows = E.g.teams.map(t => ({ t, v: E.g.tot[t] || 0 })).sort((a, b) => b.v - a.v); return `<div class="center x-taboo"><h2>Taboo results</h2><div class="tstand big2">${rows.map(r => { const TI = teamInfo(E.st, r.t) || { n: this.tname(E, r.t), c: '#888', e: '' }; return `<div class="trow" style="--tc:${TI.c}"><span>${TI.e} ${esc(TI.n)}</span><b>${r.v} words</b></div>`; }).join('')}</div></div>`; }
     const words = s.got.map(w => `<span class="tgot">✓ ${esc(w)}</span>`).join('');
     if (s.scr === 'tbsum') return `<div class="center x-taboo"><div class="hteam" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><h2>${s.got.length} word${s.got.length === 1 ? '' : 's'}!</h2><div class="tgots">${words}</div><p class="muted big">${s.skip} skipped · ${s.foul} foul${s.foul === 1 ? '' : 's'}</p></div>`;
     return `<div class="center x-taboo"><div class="hteam small" style="--tc:${T.c}">${T.e} ${esc(T.n)}</div><div class="tbz">${E.av(s.giver, 'lg')}<h2>${esc(E.name(s.giver))} is describing</h2></div>
-      <div class="tcount">✓ ${s.got.length}</div><div class="tgots">${words}</div>${s.lastFoul ? `<p class="tfoulmsg">🚨 FOUL called by ${esc(s.lastFoul)}! (${s.foul})</p>` : ''}</div>`;
+      <div class="tcount">✓ ${s.got.length}</div><div class="tgots">${words}</div>${s.pend ? `<p class="tfoulmsg pend">🚨 ${esc(E.name(s.pend.by))} called FOUL. Waiting for a teammate to confirm…</p>` : s.lastFoul ? `<p class="tfoulmsg">🚨 FOUL confirmed! Called by ${esc(s.lastFoul)} (${s.foul})</p>` : ''}</div>`;
   },
 };
 
@@ -906,11 +1012,11 @@ Object.entries({
   roomknows: 'Everyone answers “How many countries have you visited?” Then you guess: who in this room has visited the MOST?',
   mind: '“Guyana is the only country in South America where English is the official language.” True! Bet 3× if you’re sure.',
   hotseat: 'Amy is in the hot seat: “What is Amy going back for seconds of?” Amy answers secretly. Everyone else guesses what she picked.',
-  defuse: 'Your phone says “The code has no 🎄 in it.” Someone else’s says “⭐ comes first.” Talk it out, then punch the code in.',
+  defuse: 'Your phone says “There is no 🎄 anywhere in the code.” Your teammate’s says “⭐ comes somewhere before 🔔.” Huddle with your team, then punch the code in.',
   photo: '“Take your best Christmas-morning face.” Snap a selfie, then everyone votes for the funniest. You can’t vote for your own.',
   sleigh: 'When the TV says GO, shake your phone like you’re mixing a black cake. The harder you shake, the faster your sleigh. First to the finish wins.',
   poker: '“Amy, the current just came back. What do you plug in first?” Amy answers. Everyone holds their phone still and tries not to laugh.',
-  tune: 'The host plays a song. Your phone shows 4 titles: Hot Hot Hot, Dollar Wine, Big Truck, Famalay. Pick one before the timer runs out.',
+  tune: 'The TV plays a song. Your phone shows 4 titles: Hot Hot Hot, Dollar Wine, Big Truck, Famalay. Pick one before the timer runs out.',
   taboo: 'The card says PEPPERPOT, and you can’t say Cassareep, Meat, Christmas or Stew. Try: “Dark, slow-cooked, you eat it with bread on the 25th…”',
   emoji: '🌶️🍲🎄 on the TV. Is it Pepperpot, Garlic pork, Cook-up rice or Metemgee? Pick on your phone.',
   doodle: 'The artist picks “Coconut tree” and draws it. Everyone types guesses like “palm tree” on their phone. Close guesses get a hint.',

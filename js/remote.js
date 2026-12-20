@@ -1,0 +1,72 @@
+/* Jingle Jam Live — host remote. Joshua's phone: guest notes, teams, Next button. */
+'use strict';
+const Remote = (() => {
+  const code = String(PARAMS.get('room') || '').toUpperCase(), key = PARAMS.get('hostkey') || '';
+  let net = null, st = null, lastHeard = 0, renderKey = '', open = {};
+  const send = d => net && net.send({ t: 'adm', key, ...d });
+  const app = () => $('#app') || document.body;
+  function start() {
+    document.title = 'Host remote · Jingle Jam Live';
+    document.body.classList.add('remote');
+    app().innerHTML = '<div class="rm"><div class="rmtop"><b>📱 Host remote</b><span id="rmst">Connecting…</span></div><div id="rmbody"><p class="muted">Finding the TV…</p></div></div>';
+    net = playerNet(code, { onMsg, onStatus: s => { if (s === 'open' || s === 'ready') send({ op: 'get' }); status(); } });
+    setInterval(() => { send({ op: 'get' }); status(); }, 4000);
+    const back = () => { if (document.visibilityState === 'visible') { try { net.wake && net.wake(); } catch {} send({ op: 'get' }); } };
+    document.addEventListener('visibilitychange', back); addEventListener('pageshow', back); addEventListener('online', back);
+    app().addEventListener('click', onClick); app().addEventListener('change', onChange);
+  }
+  function status() { const e = $('#rmst'); if (e) { const ok = Date.now() - lastHeard < 12000; e.textContent = ok ? '● Connected to the TV' : '○ Reconnecting…'; e.className = ok ? 'ok' : 'bad'; } }
+  function onMsg(m) {
+    if (!m || m.t !== 'adm') return;
+    lastHeard = Date.now(); status();
+    if (m.bad) { $('#rmbody').innerHTML = '<p class="big">This remote link is out of date.</p><p class="muted">Open 👥 Guests & teams on the laptop and scan the phone QR again.</p>'; return; }
+    st = m; render();
+  }
+  function render() {
+    if (!st) return;
+    const busy = document.activeElement && document.activeElement.closest && document.activeElement.closest('#rmbody input');
+    const ctl = `<div class="rmctl"><p class="rmph">${st.phase === 'hub' ? (st.arrive ? 'TV: arrival screen' : 'TV: games menu') : esc(st.game) + (st.label ? ' · ' + esc(st.label) : '')}</p>
+      ${st.secret ? `<div class="rsecret"><small>🤫 Only you can see this</small><p>${esc(st.secret.text)}</p>${(st.secret.acts || []).map(([a, l]) => `<button class="big ghost" data-ga="${esc(a)}">${esc(l)}</button>`).join('')}${st.secret.link ? `<a class="rlink" href="${esc(st.secret.link)}" target="_blank" rel="noopener">${esc(st.secret.linkText || 'Open')}</a>` : ''}</div>` : ''}
+      ${st.next ? `<button class="big go" data-r="next">${esc(st.next)} ▶</button>` : ''}
+      ${st.phase === 'howto' ? '<button class="big" data-r="skip">Skip the how-to</button>' : ''}
+      ${st.phase === 'hub' || st.phase === 'gameover' ? '<button class="big" data-r="hat">🎩 Open the Sorting Hat</button>' : ''}
+      ${st.phase === 'hub' ? (st.arrive ? '<button class="big ghost" data-r="games">🎮 Show the games menu on TV</button>' : '<button class="big ghost" data-r="arrive">🚪 Show the arrival screen on TV</button>') : ''}
+      ${['setup', 'howto', 'gameover'].includes(st.phase) ? '<button class="big ghost" data-r="hub">Back to games menu</button>' : ''}</div>`;
+    const c = $('#rmctl'); if (c) c.innerHTML = ctl;
+    const k = JSON.stringify([st.guests.map(g => [g.pid, g.name, g.av, g.team, g.here]), st.teams]); // notes typed here are not echoed back into the page
+    if (busy && $('#rmlist')) { // never wipe what Joshua is typing
+      st.guests.forEach(g => { const h = $(`[data-here="${g.pid}"]`); if (h) h.textContent = g.here ? 'here' : 'away'; }); return;
+    }
+    if (k === renderKey && $('#rmlist')) return; renderKey = k;
+    const here = st.guests.filter(g => g.here).length;
+    $('#rmbody').innerHTML = `<div id="rmctl">${ctl}</div>
+      <h3 class="rmh">Guests <small>${here} here · ${st.guests.length} total</small></h3>
+      <div id="rmlist">${st.guests.length ? st.guests.map(g => card(g)).join('') : '<p class="muted">Nobody has scanned in yet. Names appear here as guests join.</p>'}</div>
+      <details class="rmteams"><summary>Rename teams</summary>${st.teams.map((t, i) => `<label style="--tc:${t.c}">${t.e}<input data-tn="${i}" value="${esc(t.n)}"></label>`).join('')}</details>`;
+  }
+  function card(g) {
+    const others = st.guests.filter(q => q.pid !== g.pid);
+    const isOpen = open[g.pid] ?? g.nu;
+    return `<details class="rmg ${g.nu ? 'nu' : ''}" data-g="${g.pid}" ${isOpen ? 'open' : ''}><summary><span class="rav">${esc(g.av)}</span><b>${esc(g.name)}</b>${g.nu ? '<span class="rnew">new</span>' : ''}<span class="rhere ${g.here ? 'on' : ''}" data-here="${g.pid}">${g.here ? 'here' : 'away'}</span>${g.team !== null ? `<span class="rteam" style="--tc:${st.teams[g.team].c}">${st.teams[g.team].e}</span>` : '<span class="rteam pend">⏳</span>'}</summary>
+      <label>Private note (only you see it)<input data-f="note" data-p="${g.pid}" value="${esc(g.note)}" placeholder="e.g. Maria's cousin, shy"></label>
+      <label>Fun fact the Hat may say out loud<input data-f="fact" data-p="${g.pid}" value="${esc(g.fact)}" placeholder="optional"></label>
+      ${others.length ? `<div class="rknows"><span>Already knows</span>${others.map(q => `<button type="button" class="kchip ${g.knows.includes(q.pid) ? 'on' : ''}" data-k="${g.pid}" data-q="${q.pid}">${esc(q.av)} ${esc(q.name)}</button>`).join('')}</div>` : ''}
+      <label>Team<select data-team="${g.pid}"><option value="">Let the Hat decide</option>${st.teams.map((t, i) => `<option value="${i}" ${g.team === i ? 'selected' : ''}>${t.e} ${esc(t.n)}</option>`).join('')}</select></label>
+      <p class="rsaved" id="sv-${g.pid}"></p></details>`;
+  }
+  const saved = pid => { const e = $('#sv-' + pid); if (e) { e.textContent = '✓ Saved'; setTimeout(() => { if (e) e.textContent = ''; }, 1500); } };
+  function onClick(e) {
+    const ga = e.target.closest('[data-ga]'); if (ga) { send({ op: 'gact', a: ga.dataset.ga }); return; }
+    const r = e.target.closest('[data-r]'); if (r) { send({ op: r.dataset.r }); try { navigator.vibrate && navigator.vibrate(20); } catch {} return; }
+    const k = e.target.closest('.kchip');
+    if (k) { k.classList.toggle('on'); const pid = k.dataset.k; send({ op: 'set', pid, knows: [...document.querySelectorAll(`.kchip.on[data-k="${pid}"]`)].map(b => b.dataset.q) }); saved(pid); return; }
+    const sm = e.target.closest('summary'); if (sm && sm.parentElement.dataset.g) { const g = sm.parentElement.dataset.g; setTimeout(() => { open[g] = sm.parentElement.open; }, 0); }
+  }
+  function onChange(e) {
+    const t = e.target;
+    if (t.dataset.f) { send({ op: 'set', pid: t.dataset.p, [t.dataset.f]: t.value }); saved(t.dataset.p); }
+    else if (t.dataset.team !== undefined) { send({ op: 'set', pid: t.dataset.team, team: t.value === '' ? null : +t.value }); saved(t.dataset.team); }
+    else if (t.dataset.tn !== undefined) send({ op: 'tname', i: +t.dataset.tn, v: t.value });
+  }
+  return { start };
+})();

@@ -21,6 +21,36 @@ const Player = (() => {
   }
   const live = d => { if (!view || !view.sid) return; send({ t: 'live', sid: view.sid, d }, true); };
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+  /* ---------- sound tag: a 1-second clip the TV plays whenever this guest locks in ---------- */
+  const VKEY = PKEY + '-voice';
+  const myVoice = () => store.get(VKEY);
+  let voiceSent = 0;
+  async function recordTag(btn, onDone) {
+    if (!navigator.mediaDevices || !window.MediaRecorder) { btn.textContent = 'This phone can’t record. You’ll get a jingle instead.'; return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch { btn.textContent = 'Microphone blocked. No problem: you’ll get a jingle.'; return; }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    let rec; try { rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined); } catch { rec = new MediaRecorder(stream); }
+    const chunks = []; rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
+      if (!blob.size) { btn.textContent = 'Didn’t catch that. Tap to try again'; btn.disabled = false; return; }
+      const fr = new FileReader(); fr.onload = () => { const d = String(fr.result); if (d.length > 60000) { btn.textContent = 'Too long. Tap to try again'; btn.disabled = false; return; } onDone(d); }; fr.readAsDataURL(blob);
+    };
+    btn.disabled = true; btn.classList.add('rec'); let n = 3;
+    btn.textContent = 'Get ready… 3'; buzz(30);
+    const cd = setInterval(() => { n--; if (n > 0) { btn.textContent = 'Get ready… ' + n; return; } clearInterval(cd); btn.textContent = '🔴 SAY IT NOW!'; buzz(80); rec.start(); setTimeout(() => { try { rec.stop(); } catch {} btn.classList.remove('rec'); }, 1200); }, 600);
+  }
+  function tagCard(el) {
+    const v = myVoice();
+    el.innerHTML = `<div class="tagcard"><b>🎙️ Your sound tag</b><small>Say your name (or make a noise) in 1 second. The TV plays it every time you lock in an answer.</small>
+      ${v ? `<div class="tagrow"><button type="button" class="big" id="tplay">▶ Play mine</button><button type="button" class="big ghost" id="trec">Redo</button></div>` : `<button type="button" class="big recbtn" id="trec">🎙️ Tap to record</button>`}</div>`;
+    const play = el.querySelector('#tplay'); if (play) play.onclick = () => { try { new Audio(myVoice()).play(); } catch {} };
+    el.querySelector('#trec').onclick = e => recordTag(e.currentTarget, d => { store.set(VKEY, d); voiceSent = 0; try { new Audio(d).play(); } catch {} tagCard(el); if (joined) sendVoice(true); });
+  }
+  function sendVoice(force) { const d = myVoice(); if (!d || !net) return; if (!force && Date.now() - voiceSent < 15000) return; voiceSent = Date.now(); send({ t: 'voice', d }); }
   async function keepAwake() { try { if ('wakeLock' in navigator && !wake && !document.hidden) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch {} }
   // Screen lock drops the wake lock and the connections: on return, grab it again and say hello straight away.
   document.addEventListener('visibilitychange', () => { if (document.hidden || !joined) return; keepAwake(); if (net && net.wake) net.wake(); setTimeout(hello, 300); });
@@ -35,10 +65,11 @@ const Player = (() => {
         ${room ? `<p class="roomtag">Room <b>${esc(room)}</b></p>` : `<label for="rc">Room code</label><input id="rc" maxlength="4" placeholder="ABCD" autocapitalize="characters" required>`}
         <label for="nm">Your name</label><input id="nm" maxlength="14" placeholder="Name" value="${esc(me.name || '')}" required>
         <label>Pick your look</label><div class="avgrid">${AVATARS.map(a => `<button type="button" class="avpick ${a === av ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
+        <div id="tagbox"></div>
         ${err ? `<p class="err">${esc(err)}</p>` : ''}
         <button class="big go" type="submit">Join the party</button>
       </form></div>`;
-    let chosen = av;
+    let chosen = av; tagCard($('#tagbox'));
     $$('.avpick').forEach(b => b.onclick = () => { chosen = b.dataset.av; $$('.avpick').forEach(x => x.classList.toggle('on', x === b)); });
     $('#jf').onsubmit = e => {
       e.preventDefault();
@@ -54,10 +85,15 @@ const Player = (() => {
     $('#chg').onclick = () => { joined = false; store.set(PKEY, { ...me, room: null }); location.href = '?join' + KEEPQ; };
     setTimeout(() => { const b = $('#chg'); if (b && !view) b.style.display = ''; }, 9000);
     net = playerNet(room, { onMsg, onStatus });
+    // Came back after a refresh or the browser reloading the tab: show the last screen straight away while we reconnect.
+    try { const c = JSON.parse(sessionStorage.getItem(PKEY + '-view') || 'null'); if (c && c.room === room && Date.now() - c.at < 30 * 60e3 && !view) { view = c.v; if (view.input) view = { ...view, input: false }; render(); } } catch {}
   }
+  let relayWas = 0;
   function onStatus(s, inf) {
     status = s;
-    if (s === 'ready') hello();
+    const rn = (inf && inf.relay) || 0;
+    if (s === 'ready' || (rn && !relayWas)) { hello(); setTimeout(() => send({ t: 'sync' }), 250); } // back online: say hi and ask for my screen at once
+    relayWas = rn;
     const msg = { ready: `Online. Looking for room ${room} on the TV…`, open: 'Connected to the TV', nohost: `Can’t reach room ${room}. Is the TV screen still open? Retrying…`, lost: 'Connection dropped. Reconnecting…', offline: 'No internet. Check your Wi-Fi or data.' }[s] || '';
     const how = inf && (inf.peer || inf.relay) ? ` (${[inf.peer ? 'direct' : '', inf.relay ? inf.relay + ' relay' + (inf.relay > 1 ? 's' : '') : ''].filter(Boolean).join(' + ')})` : '';
     const el = $('#cstat'); if (el) el.textContent = msg + (s === 'ready' || s === 'open' ? how : '');
@@ -78,6 +114,7 @@ const Player = (() => {
     if (m.t === 'view') {
       viewHash = strHash(JSON.stringify(m.v));
       view = m.v; paused = m.paused; total = m.tot || 0; deadline = m.rem ? Date.now() + m.rem : 0;
+      try { sessionStorage.setItem(PKEY + '-view', JSON.stringify({ room, at: Date.now(), v: m.v })); } catch {}
       render();
     }
   }
@@ -115,7 +152,8 @@ const Player = (() => {
   function render() {
     const v = view; if (!v) return;
     if (v.me && v.me.mission && !mSeen && store.get(PKEY + '-mseen') !== v.me.mission) { mSeen = true; store.set(PKEY + '-mseen', v.me.mission); setTimeout(() => showMission(true), 400); }
-    const k = [v.scr, v.sid, JSON.stringify(v.answered ?? null), v.title, v.sub, v.msg, v.d, v.pick, v.grank, v.n, v.final].join('|');
+    const k = [v.scr, v.sid, JSON.stringify(v.answered ?? null), v.title, v.sub, v.msg, v.d, v.pick, v.grank, v.n, v.final, v.pend, v.pk].join('|');
+    if (v.me && v.me.vt === false && myVoice()) sendVoice();
     if (k === key && $('.pbody')) { const t = $('.ptop'); if (t) t.outerHTML = topbar().replace(/<div class="ptimer">.*$/, ''); return; }
     key = k;
     app().innerHTML = `<div class="pscreen">${topbar()}<div class="pbody scr-${esc(v.scr)}">${body(v)}</div></div>`;
@@ -137,7 +175,7 @@ const Player = (() => {
   const answeredView = (title, sub) => `<div class="locked"><div class="lk">✓</div><h2>${esc(title)}</h2><p class="muted">${esc(sub || 'Watch the TV')}</p></div>`;
   function body(v) {
     switch (v.scr) {
-      case 'lobby': return `<div class="pwait"><div class="bigav bob">${esc(v.me.av)}</div><h2>You’re in, ${esc(v.me.name)}!</h2>${v.me.team ? `<p class="tbig" style="--tc:${v.me.team.c}">${v.me.team.e} Team ${esc(v.me.team.n)}</p>` : '<p class="tpend">Team: pending. The Sorting Hat decides soon 🎩</p>'}<p class="muted">${v.pick ? `Up next: <b>${esc(v.pick)}</b>` : 'Waiting for the host to pick a game. Look at the TV.'}</p></div>`;
+      case 'lobby': return `${!myVoice() ? '<div id="tagbox2"></div>' : ''}<div class="pwait"><div class="bigav bob">${esc(v.me.av)}</div><h2>You’re in, ${esc(v.me.name)}!</h2>${v.me.team ? `<p class="tbig" style="--tc:${v.me.team.c}">${v.me.team.e} Team ${esc(v.me.team.n)}</p>` : '<p class="tpend">Team: pending. The Sorting Hat decides soon 🎩</p>'}<p class="muted">${v.pick ? `Up next: <b>${esc(v.pick)}</b>` : 'Waiting for the host to pick a game. Look at the TV.'}</p></div>`;
       case 'wait': return `<div class="pwait"><div class="bigav ${v.ok ? 'pulse' : 'bob'}">${esc(v.ok ? '🎉' : v.me.av)}</div><h2>${esc(v.title || 'Eyes on the TV')}</h2>${v.sub ? `<p class="muted">${esc(v.sub)}</p>` : ''}</div>`;
       case 'rank': return `<div class="pwait"><div class="rankbig">#${v.grank}</div><h2>${v.final ? `You finished #${v.grank} in ${esc(v.game)}` : `You’re #${v.grank} in ${esc(v.game)}`}</h2><p class="muted">${fmt(v.me.gscore)} points this game · ${fmt(v.me.score)} tonight</p></div>`;
       case 'result': return `<div class="presult ${v.ok === true ? 'good' : v.ok === false ? 'bad' : 'meh'}"><div class="rk">${v.ok === true ? '✓' : v.ok === false ? '✗' : '★'}</div><h2>${v.d ? `+${fmt(v.d)}` : v.ok === false ? 'No points' : ''}</h2><p>${esc(v.msg || '')}</p></div>`;
@@ -170,7 +208,11 @@ const Player = (() => {
           <div class="dtools"><div class="dcols">${['#111111', '#e63946', '#1b998b', '#3a6ff7', '#f4a300', '#8b5a2b', '#9b5de5', '#ffffff'].map((c, i) => `<button class="dc ${i ? '' : 'on'}" data-c="${c}" style="--c:${c}" aria-label="colour"></button>`).join('')}</div>
           <div class="dsz">${[3, 7, 16].map((w, i) => `<button class="ds ${i === 1 ? 'on' : ''}" data-w="${w}"><i style="--w:${w}px"></i></button>`).join('')}<button class="dbtn" id="dundo">Undo</button><button class="dbtn" id="dclear">Clear</button></div></div></div>`;
       case 'tgive': return `<div class="ptaboo"><p class="pprompt">Describe this. Don’t say:</p><div class="tcard"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="tbtns"><button class="big go" id="tgot">✓ Got it</button><button class="big" id="tskip">Skip</button></div></div>`;
-      case 'tfoul': return `<div class="ptaboo"><p class="pprompt">${esc(v.who)} is describing. Banned:</p><div class="tcard rival"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div><button class="buzzer foul" id="tfoul">FOUL</button></div>`;
+      case 'tfoul': return `<div class="ptaboo"><p class="pprompt">${esc(v.who)} is describing. Banned:</p><div class="tcard rival"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div>${
+        v.pend === 'confirm' ? `<div class="fconf"><p>🚨 <b>${esc(v.pby)}</b> called FOUL. Did they say a banned word?</p><button class="buzzer foul" id="tconf">CONFIRM FOUL</button><button class="big ghost" id="tnof">No, it was fine</button></div>`
+        : v.pend === 'mine' ? '<p class="fwait">🚨 Foul called. Waiting for a teammate to confirm…</p>'
+        : v.pend ? `<p class="fwait">🚨 ${esc(v.pby)} called FOUL. Their team is checking…</p>`
+        : '<button class="buzzer foul" id="tfoul">FOUL</button>'}</div>`;
       case 'buzz': return `<div class="pbuzz"><p class="pprompt">${esc(v.genre || '')}</p><button class="buzzer" id="buzzer">BUZZ</button><p class="muted">Know it? Smash it and shout the title!</p></div>`;
       case 'judge':
         return `<div class="pjudge"><p class="pprompt">Judging <b>${esc(v.singer)}</b></p><button class="cheer" id="cheer">CHEER</button>
@@ -184,11 +226,11 @@ const Player = (() => {
         if (v.answered) return answeredView('Survey done!', 'Your answers are hidden… for now. Watch the TV.');
         return `<div class="psurvey" id="sv"></div>`;
       case 'keypad':
-        return `<div class="pkey"><div class="intel"><h3>🔎 Your secret clues</h3>${v.clues.map(c => `<p>${esc(c)}</p>`).join('')}<small>Read them out loud!</small></div>
+        return `<div class="pkey">${v.twist ? `<p class="ktwist">${esc(v.twist)}</p>` : ''}<div class="intel"><h3>🔎 Your secret clues <small>(your team only)</small></h3>${v.clues.map(c => `<p>${esc(c)}</p>`).join('')}<small>Read them out loud!</small></div>
           <div class="entry" id="ke">${Array.from({ length: v.L }, () => '<span></span>').join('')}</div>
           <div class="keys">${v.syms.map(x => `<button class="key" data-s="${x}">${x}</button>`).join('')}</div>
           <div class="prow"><button class="ghostbtn" id="kclr">Clear</button><button class="big go" id="kgo" disabled>Enter code</button></div>
-          <p class="kstrikes">Strikes: ${'❌'.repeat(v.strikes)}${'⬜'.repeat(Math.max(0, 3 - v.strikes))}</p></div>`;
+          <p class="kstrikes">Strikes: ${'❌'.repeat(v.strikes)}${'⬜'.repeat(Math.max(0, 3 - v.strikes))}${v.last ? ` · Last try: ${esc(v.last)}` : ''}</p></div>`;
       case 'camera':
         if (v.answered) return answeredView('Photo sent!', 'It’s on the TV. No names… yet.');
         return `<div class="pq"><p class="pprompt">📸 ${esc(v.prompt)}</p></div><div class="pcam"><img id="cprev" hidden alt=""><label class="big go camlab" id="clab">Open camera<input type="file" id="cfile" accept="image/*" capture="user" hidden></label>
@@ -261,6 +303,7 @@ const Player = (() => {
     if (e.target.closest('#mbtn')) { if ($('#mover')) { $('#mover').remove(); return; } showMission(false); }
   });
   function bind(v) {
+    const tb = $('#tagbox2'); if (tb) tagCard(tb);
     $$('.ptile').forEach(b => b.onclick = () => act(+b.dataset.i));
     $$('.pvote').forEach(b => b.onclick = () => act(+b.dataset.id));
     $$('.pperson').forEach(b => b.onclick = () => act(b.dataset.pid));
@@ -307,7 +350,10 @@ const Player = (() => {
     }
     if (v.scr === 'motion') Motion.screen(v);
     if (v.scr === 'tgive') { const n = v.n; $('#tgot').onclick = () => act({ k: 'got', n }); $('#tskip').onclick = () => act({ k: 'skip', n }); }
-    if (v.scr === 'tfoul') { const n = v.n; $('#tfoul').onclick = () => { act({ k: 'foul', n }); buzz(120); const b = $('#tfoul'); b.disabled = true; b.textContent = 'Called!'; }; }
+    if (v.scr === 'tfoul') { const n = v.n, pk = v.pk;
+      const f = $('#tfoul'); if (f) f.onclick = () => { act({ k: 'foul', n }); buzz(120); f.disabled = true; f.textContent = 'Called!'; };
+      const c = $('#tconf'); if (c) c.onclick = () => { act({ k: 'confirm', n, pk }); buzz(120); c.disabled = true; c.textContent = 'Confirmed!'; };
+      const x = $('#tnof'); if (x) x.onclick = () => { act({ k: 'nofoul', n, pk }); x.disabled = true; }; }
     if (v.scr === 'buzz') $('#buzzer').onclick = () => { act({ b: 1 }); buzz(80); const b = $('#buzzer'); b.classList.add('hit'); b.disabled = true; };
     if (v.scr === 'judge') {
       let last = 0;

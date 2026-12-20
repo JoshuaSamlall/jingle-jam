@@ -72,6 +72,16 @@ const AU = {
     v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0001, t + d);
     s.connect(fl); fl.connect(v); v.connect(dest || this.master); s.start(t); s.stop(t + d + .05);
   },
+  // A short tune that is always the same for the same guest, so the room learns who just locked in.
+  jingle(seed) {
+    if (!this.ctx || !this.sfxOn) return;
+    let h = 7; for (const c of String(seed)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const scale = ['C5', 'D5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6'], types = ['triangle', 'square', 'sawtooth', 'sine'];
+    const t = this.ctx.currentTime + .01, type = types[h % 4], n = 3 + (h >>> 3) % 3;
+    for (let i = 0; i < n; i++) { const note = scale[(h >>> (5 + i * 3)) % scale.length]; this.osc(this.hz(note), t + i * .1, .12, { type, g: type === 'sine' ? .22 : .09 }); }
+  },
+  // Countdown tick that gets louder as k goes from 0 to 1.
+  tick(k) { if (!this.ctx || !this.sfxOn) return; const t = this.ctx.currentTime + .01; k = Math.max(0, Math.min(1, k)); this.osc(k > .8 ? 1700 : 1250, t, .07, { type: 'square', g: .02 + .32 * k * k }); },
   sfx(name) {
     if (!this.ctx || !this.sfxOn) return;
     const t = this.ctx.currentTime + .01, B = (n, dt = 0, d, g) => this.bell(this.hz(n), t + dt, d, g);
@@ -138,7 +148,7 @@ const AU = {
 
 /* ---------------- Announcer voice (browser speech) ---------------- */
 // How the voices say tricky words. Add more here if the laptop says something wrong.
-const SAY_AS = [[/griffinwhore/gi, 'Griffin whore'], [/slide-it-in/gi, 'Slide it in'], [/huffle-puff-puff-pass/gi, 'Huffle puff, puff pass'], [/\bGPL\b/g, 'G P L'], [/\bJJ\b/g, 'Jingle Jam']];
+const SAY_AS = [[/griffinwhore/gi, 'Griffin whore'], [/slither-inch/gi, 'Slither inch'], [/slide-it-in/gi, 'Slide it in'], [/huffle-puff-puff-pass/gi, 'Huffle puff, puff pass'], [/\bGPL\b/g, 'G P L'], [/\bJJ\b/g, 'Jingle Jam']];
 const spoken = t => SAY_AS.reduce((x, [r, w]) => x.replace(r, w), String(t || '')).replace(/-/g, ' ');
 const VOICE = {
   on: true, v: null,
@@ -249,7 +259,8 @@ function relay(sub, onData, onState) {
     },
     count,
     // Phone came back from the lock screen: restart any broker that dropped instead of waiting for its backoff.
-    wake() { for (const x of clients) if (!x.up || !x.c || !x.c.connected) { x.tries = 0; start(x); } },
+    // force: the phone was asleep, so sockets that look connected may be dead. Redial every broker at once.
+    wake(force) { for (const x of clients) if (force || !x.up || !x.c || !x.c.connected) { x.tries = 0; start(x); } },
   };
 }
 function hostNet(code, { onMsg, onStatus }) {
@@ -349,8 +360,15 @@ function playerNet(code, { onMsg, onStatus }) {
     if (conn && conn.open && Date.now() - peerHeard > 16000) { try { conn.close(); } catch {} conn = null; connect(); }
     if (lastHeard && Date.now() - lastHeard > 14000) { lastHeard = 0; onStatus(relayN || (conn && conn.open) ? 'nohost' : 'lost', info()); R.wake(); }
   }, 3000);
-  const revive = () => { if (document.hidden) return; R.wake(); if (!conn || !conn.open) connect(); };
-  document.addEventListener('visibilitychange', revive);
+  let hiddenAt = 0;
+  const revive = () => {
+    if (document.hidden) { hiddenAt = hiddenAt || Date.now(); return; }
+    const slept = hiddenAt && Date.now() - hiddenAt > 3000; hiddenAt = 0;
+    R.wake(slept);
+    if (slept && conn) { try { conn.close(); } catch {} conn = null; }
+    if (!conn || !conn.open) connect();
+  };
+  document.addEventListener('visibilitychange', revive); addEventListener('pagehide', () => { hiddenAt = hiddenAt || Date.now(); });
   addEventListener('pageshow', revive); addEventListener('online', revive); addEventListener('focus', revive);
   const send = (d, lite) => {
     const env = { k: cid, s: ++seq, d };

@@ -26,6 +26,8 @@ const Host = (() => {
       step.id = rid(6); step.mode = 'show'; step.res = step.res || {}; ST.step = step; closing = false;
       AU.loop(step.music || ''); changed();
     },
+    // Move on by itself after ms, with a "get ready" countdown on the TV. The host can still press Next sooner.
+    auto(ms) { const s = ST.step; if (!s) return; s.autoAt = now() + ms; setTimeout(() => { if (ST.step === s && ST.phase === 'game' && !paused) next(); }, ms); },
     get night() { return ST.night = ST.night || {}; },
     stat(pid, k, n = 1) { const st = (ST.night = ST.night || {}).stats = ST.night.stats || {}; const o = st[pid] = st[pid] || {}; o[k] = (o[k] || 0) + n; },
     award(pid, pts, step = ST.step) {
@@ -37,8 +39,8 @@ const Host = (() => {
     },
     res(pid, o, step = ST.step) { step.res[pid] = Object.assign(step.res[pid] || { d: 0 }, o); },
     finish() { gameOver(); },
-    close: () => close(),
-    say: t => VOICE.say(t), sfx: n => AU.sfx(n), confetti: (n, f) => FX.confetti(n, f),
+    close: () => close(), next: () => next(),
+    say: t => VOICE.say(t), sfx: n => AU.sfx(n), tick: k => AU.tick(k), confetti: (n, f) => FX.confetti(n, f),
     changed: () => changed(), live: () => liveTV(),
     later(fn, ms) { const id = ST.step && ST.step.id; setTimeout(() => { if (ST.step && ST.step.id === id) fn(); }, ms); },
     bank(key, arr, n = 1) { // draw unused items, remembering across games tonight
@@ -55,10 +57,10 @@ const Host = (() => {
 
   /* ---------- state ---------- */
   function fresh(code) {
-    return { v: 2, code, players: {}, order: [], phase: 'hub', gid: null, opts: {}, g: {}, step: null, items: 0, used: {}, snap: {}, history: [], t: now() };
+    return { v: 2, code, players: {}, order: [], phase: 'hub', arrive: true, gid: null, opts: {}, g: {}, step: null, items: 0, used: {}, snap: {}, history: [], t: now() };
   }
   function save() { clearTimeout(saveT); saveT = setTimeout(() => { ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v))); }, 400); }
-  function changed() { save(); renderTV(); broadcast(); }
+  function changed() { save(); renderTV(); broadcast(); pushAdmin(); }
 
   // Every guest gets a secret mission the moment they join, so it runs quietly all party. The Secret Missions game is the Showdown.
   function giveMission(pid) {
@@ -73,17 +75,17 @@ const Host = (() => {
       toast(`🎩 The Hat puts ${p.name} in ${TI.e} ${TI.n}!`, true);
       if (ST.phase === 'hub') VOICE.hat(`${p.name}... ${TI.n}!`);
     } else {
-      toast(`🎉 ${p.name} is here! Team pending`, true);
+      if (!(ST.phase === 'hub' && ST.arrive)) toast(`🎉 ${p.name} is here! Team pending`, true);
       ST.inbox = ST.inbox || []; if (!ST.inbox.includes(pid)) ST.inbox.push(pid);
     }
-    if (ST.phase === 'hub') lastKey = '';
+    if (ST.phase === 'hub' && !ST.arrive) lastKey = '';
   }
   function guestsDialog() {
     const T = teamsOf(ST), N = ST.notes = ST.notes || {}, ps = E.all();
     let o = $('#guestDlg'); if (o) o.remove();
     o = document.createElement('div'); o.id = 'guestDlg';
     const teamSel = p => `<select data-team="${esc(p.pid)}"><option value="">Pending</option>${[0, 1, 2].map(t => `<option value="${t}" ${p.team === t ? 'selected' : ''}>${esc(teamInfo(ST, t).n)}</option>`).join('')}</select>`;
-    o.innerHTML = `<form class="gcard2"><div class="ghead"><h2>👥 Guests & teams</h2><span class="muted">Notes stay on this laptop. Fill these in, then play <b>The Sorting Hat</b>.</span></div>
+    o.innerHTML = `<form class="gcard2"><div class="ghead"><h2>👥 Guests & teams</h2><span class="muted">Notes stay private. Fill these in, then play <b>The Sorting Hat</b>.</span><details class="gremote"><summary>📱 Do this on my phone instead</summary><div class="gqr">${qrSvg(remoteUrl())}</div><p class="muted">Scan with <b>your</b> phone only. It becomes your host remote: guest notes, teams, and a Next button. Don't let guests scan this one.</p></details></div>
       <div class="tnames">${[0, 1, 2].map(t => `<label style="--tc:${TEAM_DEF[t].c}">${TEAM_DEF[t].e} Team ${t + 1}<input data-tname="${t}" value="${esc(T.names[t])}"></label>`).join('')}</div>
       <div class="glist">${ps.length ? ps.map(p => { const n = N[p.pid] || {}; return `<div class="grow2 ${(ST.inbox || []).includes(p.pid) ? 'new' : ''}"><div class="gwho">${E.av(p.pid, 'sm')}<b>${esc(p.name)}</b>${isActive(p.pid) ? '<span class="here">here</span>' : '<span class="gone2">away</span>'}${teamSel(p)}</div>
         <input data-note="${esc(p.pid)}" placeholder="Private note (only you see this)" value="${esc(n.note || '')}">
@@ -105,6 +107,45 @@ const Host = (() => {
       }
       ST.inbox = []; o.remove(); lastKey = ''; changed();
     };
+  }
+  /* ---------- host remote: Joshua's phone fills in guest notes and presses Next ---------- */
+  const admins = new Map(); let admT = 0, admLast = '';
+  const hostKey = () => ST.hkey || (ST.hkey = rid(8));
+  const remoteUrl = () => joinUrl(ST.code) + '&hostkey=' + hostKey();
+  function admState() {
+    const G = GAMES[ST.gid], N = ST.notes || {}, T = teamsOf(ST);
+    return { t: 'adm', ok: 1, phase: ST.phase, arrive: !!ST.arrive, game: G ? G.title : '', label: ST.step ? (ST.step.label || '') : '', next: ST.phase === 'hub' ? '' : ST.phase === 'setup' ? 'Start game' : ST.phase === 'howto' ? 'Next tip' : ST.phase === 'gameover' ? 'Back to games' : (ST.step && ST.step.nextLabel) || (ST.step && ST.step.mode === 'input' ? 'Close answers' : 'Next'),
+      secret: G && G.secret && ST.phase === 'game' ? G.secret(E, ST.step) : null,
+      sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c })),
+      guests: ST.order.filter(pid => P()[pid]).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
+  }
+  function pushAdmin(force) {
+    if (!admins.size || !net) return;
+    clearTimeout(admT); admT = setTimeout(() => {
+      const st = admState(), j = JSON.stringify(st); if (j === admLast && !force) return; admLast = j;
+      for (const [cid, t] of admins) { if (now() - t > 120e3) { admins.delete(cid); continue; } net.send(cid, st); }
+    }, force ? 0 : 250);
+  }
+  function onAdmin(cid, m) {
+    if (!ST.hkey || m.key !== ST.hkey) { net.send(cid, { t: 'adm', bad: 1 }); return; }
+    admins.set(cid, now());
+    const N = ST.notes = ST.notes || {};
+    if (m.op === 'set' && P()[m.pid]) {
+      const n = N[m.pid] = N[m.pid] || {};
+      if (typeof m.note === 'string') n.note = m.note.slice(0, 300);
+      if (typeof m.fact === 'string') n.fact = m.fact.slice(0, 120);
+      if (Array.isArray(m.knows)) n.knows = m.knows.filter(q => P()[q] && q !== m.pid).slice(0, 40);
+      if ('team' in m) { if (m.team === null || m.team === '') delete P()[m.pid].team; else if ([0, 1, 2].includes(+m.team)) P()[m.pid].team = +m.team; }
+      ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); lastKey = ''; changed();
+    } else if (m.op === 'tname' && [0, 1, 2].includes(m.i) && String(m.v || '').trim()) { teamsOf(ST).names[m.i] = String(m.v).trim().slice(0, 28); lastKey = ''; changed(); }
+    else if (m.op === 'next') next();
+    else if (m.op === 'hat' && (ST.phase === 'hub' || ST.phase === 'gameover')) { ST.arrive = false; openSetup('hat'); }
+    else if (m.op === 'hub' && ['setup', 'howto', 'gameover'].includes(ST.phase)) toHub();
+    else if (m.op === 'skip' && ST.phase === 'howto') beginGame();
+    else if (m.op === 'gact' && GAMES[ST.gid] && GAMES[ST.gid].hostAct) GAMES[ST.gid].hostAct(E, m.a);
+    else if (m.op === 'games' && ST.phase === 'hub') { ST.arrive = false; changed(); }
+    else if (m.op === 'arrive' && ST.phase === 'hub') { ST.arrive = true; changed(); }
+    admLast = ''; pushAdmin(true);
   }
   /* ---------- guest Wi-Fi (kept only on this laptop, never sent anywhere) ---------- */
   const wifi = () => { const w = store.get('jj-wifi'); return w && w.ssid ? w : null; };
@@ -164,11 +205,13 @@ const Host = (() => {
       } else { p.name = name; p.av = av; p.gone = false; giveMission(pid); }
       p.seen = now(); changed(); return;
     }
+    if (m.t === 'adm') return onAdmin(cid, m);
     if (!pid || !P()[pid]) { net.send(cid, { t: 'who' }); return; }
     P()[pid].seen = now();
     if (m.t === 'ping') { net.send(cid, { t: 'pong', h: sent[pid] ? strHash(sent[pid]) : '' }); return; }
     if (m.t === 'sync') { delete sent[pid]; broadcast(); return; }
     if (m.t === 'bye') return;
+    if (m.t === 'voice') { const d = String(m.d || ''); if (/^data:audio\/[\w.+-]+(;[^,]*)?;base64,/.test(d) && d.length < 60000) { (ST.voices = ST.voices || {})[pid] = d; changed(); playTag(pid); } return; }
     if (m.t === 'leave') { P()[pid].gone = true; changed(); return; }
     const step = ST.step, G = GAMES[ST.gid];
     if (ST.phase !== 'game' || !step || !G) return;
@@ -183,7 +226,30 @@ const Host = (() => {
       if (v && v.err) r = v; else if (v === undefined || v === null) return; else { step.ans[pid] = { v, t: now() - step.start }; r = true; }
     }
     if (r && r.err) { net.send(cid, { t: 'err', msg: r.err }); return; }
-    if (r) { AU.sfx('lock'); checkAllIn(); changed(); }
+    if (r) { playTag(pid); checkAllIn(); changed(); }
+  }
+  // Each guest's lock-in sound: their own 1-second recording, or a jingle made from their id. Queued so they never pile up.
+  const tagQ = []; let tagBusy = false;
+  function playTag(pid) {
+    if (tagQ.length >= 3) { AU.sfx('lock'); return; }
+    if (tagQ.includes(pid)) return;
+    tagQ.push(pid); if (!tagBusy) nextTag();
+  }
+  function nextTag() {
+    const pid = tagQ.shift(); if (!pid) { tagBusy = false; return; }
+    tagBusy = true; const done = () => setTimeout(nextTag, 120);
+    const v = ST.voices && ST.voices[pid];
+    if (v) {
+      try {
+        const a = new Audio(v); a.volume = .95; let fin = false;
+        const end = () => { if (!fin) { fin = true; done(); } };
+        const fallback = () => { AU.jingle(pid); setTimeout(end, 700); };
+        a.onended = end; a.onerror = fallback;
+        setTimeout(() => { try { a.pause(); } catch {} end(); }, 1400);
+        a.play().catch(fallback); return;
+      } catch {}
+    }
+    AU.jingle(pid); setTimeout(done, 700);
   }
   function checkAllIn() {
     const s = ST.step; if (!s || s.mode !== 'input' || closing) return;
@@ -194,7 +260,7 @@ const Host = (() => {
     const p = P()[pid], G = GAMES[ST.gid];
     const ranked = ST.order.filter(x => P()[x] && !P()[x].gone).sort((a, b) => P()[b].score - P()[a].score);
     const mis = ST.night && ST.night.missions && ST.night.missions[pid];
-    const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length, mission: mis ? mis.text : '', team: teamInfo(ST, p.team) }, game: G ? G.title : '' };
+    const base = { me: { name: p.name, av: p.av, col: p.col, score: p.score, gscore: p.gscore, rank: ranked.indexOf(pid) + 1, of: ranked.length, mission: mis ? mis.text : '', team: teamInfo(ST, p.team), vt: !!(ST.voices && ST.voices[pid]) }, game: G ? G.title : '' };
     if (ST.phase === 'hub' || ST.phase === 'setup') return { ...base, scr: 'lobby', pick: ST.phase === 'setup' ? G.title : '' };
     if (ST.phase === 'howto') { const st = howSteps(G); return { ...base, scr: 'wait', title: `How to play ${G.title}`, sub: `${ST.how.i + 1}/${st.length} · ${st[ST.how.i]}` }; }
     if (ST.phase === 'board' || ST.phase === 'gameover') {
@@ -248,6 +314,8 @@ const Host = (() => {
   function showBoard() {
     ST.phase = 'board'; ST.boardFrom = { ...ST.snap }; ST.snap = Object.fromEntries(ST.order.map(p => [p, P()[p].gscore]));
     AU.loop('jingle'); AU.sfx('whoosh'); changed();
+    const tok = ST.boardTok = (ST.boardTok || 0) + 1; // the scoreboard moves on by itself
+    setTimeout(() => { if (ST.phase === 'board' && ST.boardTok === tok) next(); }, 9000);
     const lead = ST.order.filter(p => P()[p] && !P()[p].gone).sort((a, b) => P()[b].gscore - P()[a].gscore)[0];
     if (lead) VOICE.say(pick([`Scoreboard time! ${E.name(lead)} is out in front.`, `Let's check the scores. ${E.name(lead)} is leading the pack.`, `Here's how it stands. ${E.name(lead)} is on top, for now.`]));
   }
@@ -291,7 +359,7 @@ const Host = (() => {
     changed(); setTimeout(() => FX.confetti(260), 400); setTimeout(() => FX.confetti(120, [.5, .75]), 1600);
   }
   function endGame() { if (ST.phase === 'game' || ST.phase === 'board') { if (ST.step) ST.step.mode = 'closed'; gameOver(); } }
-  function toHub() { ST.phase = 'hub'; ST.gid = null; ST.step = null; AU.loop('jingle'); changed(); }
+  function toHub() { try { SPOT.pause(); } catch {} ST.phase = 'hub'; ST.gid = null; ST.step = null; AU.loop('jingle'); changed(); }
   function togglePause() {
     const s = ST.step; if (!s || s.mode !== 'input') return;
     if (!paused) { paused = true; pauseLeft = Math.max(0, s.deadline - now()); AU.stopLoop(); }
@@ -301,6 +369,13 @@ const Host = (() => {
   function addTime(sec) { const s = ST.step; if (!s || s.mode !== 'input') return; if (paused) pauseLeft += sec * 1000; else s.deadline += sec * 1000; s.total += sec * 1000; resendAll(); }
   function tick() {
     const s = ST.step;
+    const ab = $('#autobar');
+    if (ST.phase === 'game' && s && s.autoAt && s.mode === 'show') {
+      const l = Math.ceil((s.autoAt - now()) / 1000);
+      const html = l > 0 ? `Get ready… next in ${l}` : '';
+      if (!ab) { const d = document.createElement('div'); d.id = 'autobar'; document.body.append(d); }
+      $('#autobar').textContent = html; $('#autobar').hidden = !html;
+    } else if (ab) ab.hidden = true;
     if (ST.phase === 'game' && s && s.mode === 'input' && !paused) {
       const left = s.deadline - now();
       const sec = Math.ceil(left / 1000);
@@ -352,18 +427,19 @@ const Host = (() => {
   function renderTV() {
     const s = ST.step;
     const G0 = GAMES[ST.gid];
-    const key = ST.phase + '|' + (ST.gid || '') + '|' + (ST.phase === 'game' && s ? s.id + (G0 && G0.tvKey ? G0.tvKey(s) : '') : '');
+    const key = ST.phase + (ST.phase === 'hub' && ST.arrive ? 'A' : '') + '|' + (ST.gid || '') + '|' + (ST.phase === 'game' && s ? s.id + (G0 && G0.tvKey ? G0.tvKey(s) : '') : '');
     const statusBanner = netStatus === 'ready' || netStatus === 'starting' ? '' : `<div class="netbanner">${esc({ starting: 'Opening the room…', waiting: 'Reclaiming room ' + ST.code + '… (a few seconds)', reconnecting: 'Reconnecting to the game server…', offline: 'Can’t reach the game server. Check the internet connection.', incompatible: 'This browser can’t host. Try Chrome or Edge.' }[netStatus] || netStatus)}</div>`;
     if (key !== lastKey) {
       lastKey = key;
       let body = '';
-      if (ST.phase === 'hub') body = hubHTML();
+      if (ST.phase === 'hub' && ST.arrive) body = arriveHTML();
+      else if (ST.phase === 'hub') body = hubHTML();
       else if (ST.phase === 'setup') body = setupHTML();
       else if (ST.phase === 'howto') body = howHTML();
       else if (ST.phase === 'board') body = boardHTML();
       else if (ST.phase === 'gameover') body = overHTML();
       else if (s) body = GAMES[ST.gid].tv(E, s);
-      app().innerHTML = `<div class="tv ph-${ST.phase}">${header()}<main id="stage" class="scene anim">${body}${s && ST.phase === 'game' && s.mode !== 'show' && s.timer !== false ? `<div class="timer" id="timer"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="trk"/><circle cx="50" cy="50" r="44" class="arc" id="tarc"/></svg><b id="tnum"></b></div>` : ''}</main>${controls()}${statusBanner}<div id="toasts"></div></div>`;
+      app().innerHTML = `<div class="tv ph-${ST.phase}${ST.phase === 'hub' && ST.arrive ? ' ph-arrive' : ''}">${header()}<main id="stage" class="scene anim">${body}${s && ST.phase === 'game' && s.mode !== 'show' && s.timer !== false ? `<div class="timer" id="timer"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="trk"/><circle cx="50" cy="50" r="44" class="arc" id="tarc"/></svg><b id="tnum"></b></div>` : ''}</main>${controls()}${statusBanner}<div id="toasts"></div></div>`;
       afterRender();
       setTimeout(() => { const st = $('#stage'); if (st) st.classList.remove('anim'); }, 2500);
     } else {
@@ -377,6 +453,7 @@ const Host = (() => {
   function renderLive() {
     const np = $('#netpill'); if (np) np.innerHTML = netPill();
     if (ST.phase === 'howto') { $$('.hstep').forEach((el, k) => el.classList.toggle('on', k <= ST.how.i)); const f = $('.ctl'); if (f) f.outerHTML = controls(); }
+    if (ST.phase === 'hub' && ST.arrive) arriveNames();
     if (ST.phase === 'hub' || ST.phase === 'setup') { const l = $('#lobbyPlayers'); if (l) { l.innerHTML = lobbyPlayersHTML(); fitPlayers(); } const c = $('#pcount'); if (c) c.textContent = E.all().length; const nb = $('#nightboard'); if (nb) nb.innerHTML = nightHTML(); }
     const a = $('#answered'), s = ST.step;
     if (a && s && s.who && s.noTally) a.innerHTML = '';
@@ -408,6 +485,29 @@ const Host = (() => {
     if (!ps.length) return `<p class="muted">Scores add up across every game tonight.</p>`;
     return `<ol class="nlist">${ps.map((p, i) => `<li><span class="rk">${i + 1}</span>${E.av(p.pid, 'sm')}<span class="nm">${esc(p.name)}</span><b>${fmt(p.score)}</b></li>`).join('')}</ol>`;
   }
+  // Arrival screen: only the join QR (and Wi-Fi QR) plus everyone's name floating in as they scan.
+  function arriveHTML() {
+    const url = joinUrl(ST.code), short = url.replace(/^https?:\/\//, '').replace(/\?.*/, ''), w = wifi();
+    return `<div class="arrive"><aside class="aqr">
+      ${w ? `<div class="ajs"><span>1 · Wi-Fi</span><div class="qrbig">${qrSvg(wifiCode(w))}</div><b>${esc(w.ssid)}</b></div>` : ''}
+      <div class="ajs main"><span>${w ? '2 · ' : ''}Scan to join the party</span><div class="qrbig">${qrSvg(url)}</div><b class="code">${esc(ST.code)}</b><small>${esc(short)}</small></div></aside>
+      <section class="anames" id="arrNames"></section>
+      <div class="ahost"><button class="cbtn ghost" data-act="guests">👥</button><button class="cbtn ghost" data-act="games">🎮 Games menu</button></div></div>`;
+  }
+  function arriveNames() {
+    const box = $('#arrNames'); if (!box) return;
+    const ps = ST.order.filter(pid => P()[pid] && !P()[pid].gone);
+    box.classList.toggle('many', ps.length > 10); box.classList.toggle('lots', ps.length > 18);
+    [...box.children].forEach(el => { if (!ps.includes(el.dataset.pid)) el.remove(); });
+    ps.forEach((pid, i) => {
+      if (box.querySelector(`[data-pid="${pid}"]`)) return;
+      const p = P()[pid], el = document.createElement('div'); el.className = 'aname'; el.dataset.pid = pid;
+      el.style.setProperty('--c', p.col || '#888'); el.style.setProperty('--dl', (i % 7) * -.9 + 's'); el.style.setProperty('--dur', 5 + (i % 4) + 's');
+      el.innerHTML = `<span class="aav">${esc(p.av)}</span><b>${esc(p.name)}</b>`; box.append(el);
+    });
+    if (!ps.length && !box.querySelector('.aempty')) box.innerHTML = '<p class="aempty">Scan the code to join the party 🎄</p>';
+    else if (ps.length) { const e = box.querySelector('.aempty'); if (e) e.remove(); }
+  }
   function hubHTML() {
     const url = joinUrl(ST.code);
     const cards = GAME_ORDER.map(id => { const G = GAMES[id]; return `<button class="gcard" data-game="${id}" style="--gc:${G.color}"><span class="gicon">${G.icon}</span><span class="gname">${esc(G.title)}</span><span class="gtag">${esc(G.tag)}</span>${ST.history.some(h => h.gid === id) ? '<span class="played">Played</span>' : ''}</button>`; }).join('');
@@ -420,7 +520,7 @@ const Host = (() => {
         : `<div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>`}
         ${(ST.inbox || []).length ? `<button class="arrivals" data-act="guests">📝 New: ${ST.inbox.map(p => esc(E.name(p))).join(', ')}. Tap to add info</button>` : ''}
         ${teamsOf(ST).sorted ? `<div class="tstand">${[0, 1, 2].map(t => ({ t, v: teamTotals(ST)[t] })).sort((a, b) => b.v - a.v).map(x => { const T = teamInfo(ST, x.t); return `<div class="trow" style="--tc:${T.c}"><span>${T.e} ${esc(T.n)}</span><b>${fmt(x.v)}</b></div>`; }).join('')}</div>` : ''}
-        <div class="hbtns"><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button></div>
+        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button></div>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
         <div class="lobbyPlayers" id="lobbyPlayers"></div>
       </aside></div>`;
@@ -522,6 +622,8 @@ const Host = (() => {
       case 'wifi': return wifiDialog();
       case 'skiphow': if (ST.phase === 'howto') beginGame(); return;
       case 'guests': return guestsDialog();
+      case 'games': ST.arrive = false; return changed();
+      case 'arrive': ST.arrive = true; return changed();
       case 'pause': return togglePause();
       case 'time': return addTime(15);
       case 'end': return endGame();
@@ -589,6 +691,14 @@ const Host = (() => {
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
     tickT = setInterval(tick, 200);
+    // Team reminder: every 90 seconds the teams slide up along the bottom of the TV for 12 seconds.
+    setInterval(() => {
+      if (!teamsOf(ST).sorted || (ST.phase === 'hub' && ST.arrive)) return;
+      let r = $('#teamroll'); if (r) r.remove();
+      r = document.createElement('div'); r.id = 'teamroll';
+      r.innerHTML = [0, 1, 2].map(t => { const T = teamInfo(ST, t), m = Object.entries(P()).filter(([, p]) => p.team === t && !p.gone); return m.length ? `<div class="troll" style="--tc:${T.c}"><b>${T.e} ${esc(T.n)}</b><span>${m.map(([, p]) => `${esc(p.av)} ${esc(p.name)}`).join(' · ')}</span></div>` : ''; }).join('');
+      document.body.append(r); setTimeout(() => r.classList.add('out'), 12000); setTimeout(() => r.remove(), 13000);
+    }, 90000);
     setInterval(() => { // keep phones in sync with remaining time
       if (ST.step && ST.step.mode === 'input') resendAll();
     }, 10000);
