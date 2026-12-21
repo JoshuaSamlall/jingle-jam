@@ -65,7 +65,7 @@ function sehRoomBoard(seed, answers) {
 const sehSeedBoard = seed => ({ q: seed.q, room: false, a: seed.a.map(([t, p]) => ({ t: t.split('|')[0], al: t, pts: p })) });
 
 GAMES.seh = {
-  title: 'Survey Seh!', tag: 'Guyanese survey board. 3 teams.', color: '#f72585', min: 3,
+  title: 'Survey Seh!', tag: 'Guyanese survey board. 3 teams.', color: '#f72585', min: 1,
   icon: ICON('<rect x="8" y="10" width="48" height="36" rx="4"/><path d="M8 22h48M8 34h48M32 10v36"/><path d="M24 54h16"/>'),
   how: ['First, everybody secretly answers a few survey questions on their phone. The boards are built from YOUR answers.',
     'Face-off: one player from each team types a guess at the same time. The most popular answer wins control.',
