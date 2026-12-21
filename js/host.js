@@ -435,7 +435,7 @@ const Host = (() => {
     const btn = (act, label, cls = '') => `<button class="cbtn ${cls}" data-act="${act}">${label}</button>`;
     let left = '';
     if (ph === 'game' && s && s.mode === 'input' && s.timer !== false) left = `<div class="answered" id="answered"></div>`;
-    let b = '';
+    let b = btn('newshow', '🆕 New game');
     if (ph === 'game' || ph === 'board') {
       if (s && s.mode === 'input' && s.timer !== false) b += btn('pause', paused ? 'Resume' : 'Pause') + btn('time', '+15 s');
       b += btn('end', 'End game');
@@ -515,7 +515,7 @@ const Host = (() => {
       ${w ? `<div class="ajs"><span>STEP 1 · Wi-Fi first 📶</span><div class="qrbig">${qrSvg(wifiCode(w))}</div><b>${esc(w.ssid)}</b></div>` : ''}
       <div class="ajs main"><span>${w ? 'STEP 2 · Join the game 🎉' : 'Scan to join the party'}</span><div class="qrbig">${qrSvg(url)}</div><b class="code">${esc(ST.code)}</b><small>${esc(short)}</small></div></aside>
       <div class="amain">${w ? `<div class="asteps"><p><b>1</b> Scan the <em>Wi-Fi</em> code first</p><p><b>2</b> Then scan the <em>join</em> code</p></div>` : ''}<section class="anames" id="arrNames"></section></div>
-      <div class="ahost"><button class="cbtn ghost" data-act="guests">👥</button><button class="cbtn ghost" data-act="games">🎮 Games menu</button></div></div>`;
+      <div class="ahost"><button class="cbtn anew" data-act="newshow">🆕 New game</button><button class="cbtn ghost" data-act="guests">👥</button><button class="cbtn ghost" data-act="games">🎮 Games menu</button></div></div>`;
   }
   function arriveNames() {
     const box = $('#arrNames'); if (!box) return;
@@ -543,7 +543,7 @@ const Host = (() => {
         : `<div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>`}
         ${(ST.inbox || []).length ? `<button class="arrivals" data-act="guests">📝 New: ${ST.inbox.map(p => esc(E.name(p))).join(', ')}. Tap to add info</button>` : ''}
         ${teamsOf(ST).sorted ? `<div class="tstand">${[0, 1, 2].map(t => ({ t, v: teamTotals(ST)[t] })).sort((a, b) => b.v - a.v).map(x => { const T = teamInfo(ST, x.t); return `<div class="trow" style="--tc:${T.c}"><span>${T.e} ${esc(T.n)}</span><b>${fmt(x.v)}</b></div>`; }).join('')}</div>` : ''}
-        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button><button class="cbtn wifibtn" data-act="backup">💾 Backup file</button><button class="cbtn wifibtn" data-act="newshow">🆕 New show</button></div>
+        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button><button class="cbtn wifibtn" data-act="backup">💾 Backup file</button><button class="cbtn wifibtn" data-act="newshow">🆕 New game</button></div>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
         <div class="lobbyPlayers" id="lobbyPlayers"></div>
       </aside></div>`;
@@ -644,7 +644,7 @@ const Host = (() => {
       case 'next': return next();
       case 'wifi': return wifiDialog();
       case 'backup': return downloadBackup();
-      case 'newshow': if (confirm('Start a brand-new show? Everyone is cleared and scores go back to zero. (The old show stays restorable for 24 hours.)')) newShow(); return;
+      case 'newshow': if (confirm('Start a brand-new game? Everyone is cleared and scores go back to zero. (The old show stays restorable for 24 hours.)')) newShow(); return;
       case 'skiphow': if (ST.phase === 'howto') beginGame(); return;
       case 'guests': return guestsDialog();
       case 'games': ST.arrive = false; return changed();
@@ -697,7 +697,7 @@ const Host = (() => {
           ${fresh12 ? `<button class="big go" id="resume">Resume room ${esc(saved.code)} (${Object.keys(saved.players).length} players)</button>` : ''}
           ${bkOk ? `<button class="big" id="resumeBk">Restore earlier show ${esc(bk.code)} (${Object.keys(bk.players).length} players)</button>` : ''}
           <label class="big ghost wimport">📂 Restore from a backup file<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
-          <button class="big ${fresh12 ? '' : 'go'}" id="newShow">${small ? 'Host on this phone anyway' : 'Start a new game night'}</button>
+          <button class="big go" id="newShow">${small ? 'Host on this phone anyway' : '🆕 New game (fresh room, nobody in it)'}</button>
           ${small ? '<p class="wwarn">You’re on a phone. Hosting works best on a laptop or TV. Guests use “Join a game”.</p>' : ''}
         </section>
       </div>

@@ -49,7 +49,7 @@ const Remote = (() => {
     $('#rmbody').innerHTML = `<button class="rmwho" data-go="rmguests">👥 Who’s here: ${here} of ${st.guests.length}</button><div id="rmctl">${ctl}</div>
       <h3 class="rmh" id="rmguests">Guests <small>${here} here · ${st.guests.length} total</small></h3>
       <div id="rmlist">${st.guests.length ? st.guests.map(g => card(g)).join('') : '<p class="muted">Nobody has scanned in yet. Names appear here as guests join.</p>'}</div>
-      <button class="big ghost rmend" data-newshow="1">🆕 New show (clear everyone)</button>
+      <button class="big ghost rmend" data-newshow="1">🆕 New game (clear everyone)</button>
       <button class="big ghost" data-bk="1">💾 Save a backup of the show to this phone</button>
       <details class="rmteams"><summary>Rename teams</summary>${st.teams.map((t, i) => `<label style="--tc:${t.c}">${t.e}<input data-tn="${i}" value="${esc(t.n)}"></label>`).join('')}</details>`;
   }
@@ -68,7 +68,7 @@ const Remote = (() => {
   function onClick(e) {
     const ga = e.target.closest('[data-ga]'); if (ga) { send({ op: 'gact', a: ga.dataset.ga }); return; }
     const kb = e.target.closest('[data-kick]'); if (kb) { if (kb.dataset.sure) { send({ op: 'kick', pid: kb.dataset.kick }); kb.textContent = 'Removed'; kb.disabled = true; } else { kb.dataset.sure = '1'; kb.textContent = 'Tap again to remove them'; setTimeout(() => { if (kb.isConnected && !kb.disabled) { delete kb.dataset.sure; kb.textContent = '🚪 Left the party'; } }, 4000); } return; }
-    const ns = e.target.closest('[data-newshow]'); if (ns) { if (ns.dataset.sure) { send({ op: 'newshow' }); ns.textContent = 'Starting a new show… scan the new remote QR on the laptop'; ns.disabled = true; } else { ns.dataset.sure = '1'; ns.textContent = 'Tap again: clears everyone and all scores'; setTimeout(() => { if (!ns.disabled) { delete ns.dataset.sure; ns.textContent = '🆕 New show (clear everyone)'; } }, 4000); } return; }
+    const ns = e.target.closest('[data-newshow]'); if (ns) { if (ns.dataset.sure) { send({ op: 'newshow' }); ns.textContent = 'Starting a new show… scan the new remote QR on the laptop'; ns.disabled = true; } else { ns.dataset.sure = '1'; ns.textContent = 'Tap again: clears everyone and all scores'; setTimeout(() => { if (!ns.disabled) { delete ns.dataset.sure; ns.textContent = '🆕 New game (clear everyone)'; } }, 4000); } return; }
     if (e.target.closest('[data-bk]')) { wantFile = true; send({ op: 'backup' }); return; }
     const go = e.target.closest('[data-go]'); if (go) { const el = document.getElementById(go.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const pk = e.target.closest('[data-pick]'); if (pk) { send({ op: 'pick', gid: pk.dataset.pick }); try { navigator.vibrate && navigator.vibrate(20); } catch {} return; }
