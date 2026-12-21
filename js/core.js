@@ -108,6 +108,7 @@ const AU = {
   loop(name) {
     if (!this.ctx || name === this.loopName) return;
     this.stopLoop(); this.loopName = name; if (!name || !this.musicOn) return;
+    if (name === 'jingle' && this.songs) return this.radio();
     const L = this.loops[name]; if (!L) return;
     const spb = 60 / L.bpm / 2; let t = this.ctx.currentTime + .15, i = 0;
     this.loopT = setInterval(() => {
@@ -115,8 +116,23 @@ const AU = {
       while (t < this.ctx.currentTime + .35) { L.step(this, i % L.len, t, spb); t += spb; i++; }
     }, 60);
   },
+  // home music: a rotation of carols, a different one each time, never the same song twice in a row
+  radio() {
+    const S = this.songs; let t = this.ctx.currentTime + .15, i = 0;
+    const pick = () => { this.radioQ = (this.radioQ && this.radioQ.length) ? this.radioQ : shuffle(S.map((_, k) => k).filter(k => k !== this.radioI)); this.radioI = this.radioQ.shift(); return S[this.radioI]; };
+    let song = pick();
+    this.loopT = setInterval(() => {
+      if (!this.ctx) return;
+      while (t < this.ctx.currentTime + .35) {
+        const spb = 60 / song.bpm / 2;
+        if (i < song.len) song.step(this, i, t, spb);
+        t += spb; i++;
+        if (i >= song.len + 6) { song = pick(); i = 0; }
+      }
+    }, 60);
+  },
   stopLoop() { clearInterval(this.loopT); this.loopT = null; this.loopName = ''; },
-  setMusic(on) { this.musicOn = on; const n = this.loopName; this.stopLoop(); if (on && n) this.loop(n); this.wanted = n || this.wanted; },
+  setMusic(on) { this.musicOn = on; try { localStorage.setItem('jj-music', on ? 'on' : 'off'); } catch {} const n = this.loopName; this.stopLoop(); if (on && n) this.loop(n); this.wanted = n || this.wanted; },
   duck(on) { if (this.mus) this.mus.gain.setTargetAtTime(on ? .09 : .32, this.ctx.currentTime, .15); }
 };
 // Jingle Bells chorus (public domain), half-beat grid
@@ -144,6 +160,29 @@ const AU = {
       if (i % 2 === 1) a.noise(t, .04, { g: .025, f: 9000, dest: a.mus });
     } }
   };
+})();
+
+// More public-domain carols for the home-screen rotation (note, length in half-beats)
+(() => {
+  const SONGS = {
+    deck: [138, 'G4 3,F4 1,E4 2,D4 2,C4 2,D4 2,E4 2,C4 2,D4 1,E4 1,F4 1,D4 1,E4 3,D4 1,C4 2,B3 2,C4 4,G4 3,F4 1,E4 2,D4 2,C4 2,D4 2,E4 2,C4 2,D4 1,E4 1,F4 1,D4 1,E4 3,D4 1,C4 2,B3 2,C4 4,D4 3,E4 1,F4 2,D4 2,E4 3,F4 1,G4 2,D4 2,E4 1,F#4 1,G4 2,A4 1,B4 1,C5 2,B4 2,A4 2,G4 4,G4 3,F4 1,E4 2,D4 2,C4 2,D4 2,E4 2,C4 2,A4 1,A4 1,A4 1,A4 1,G4 3,F4 1,E4 2,D4 2,C4 4'],
+    wish: [150, 'G4 2,C5 2,C5 1,D5 1,C5 1,B4 1,A4 2,A4 2,A4 2,D5 2,D5 1,E5 1,D5 1,C5 1,B4 2,G4 2,G4 2,E5 2,E5 1,F5 1,E5 1,D5 1,C5 2,A4 2,G4 1,G4 1,A4 2,D5 2,B4 2,C5 4,G4 2,C5 2,C5 2,C5 2,B4 4,B4 2,C5 2,B4 2,A4 2,G4 4,D5 2,E5 2,D5 2,C5 2,G5 2,G4 2,G4 1,G4 1,A4 2,D5 2,B4 2,C5 6'],
+    joy: [120, 'C5 4,B4 3,A4 1,G4 6,F4 2,E4 4,D4 4,C4 6,G4 2,A4 6,A4 2,B4 6,B4 2,C5 6,C5 2,C5 2,B4 2,A4 2,G4 2,G4 3,F4 1,E4 2,C5 2,C5 2,B4 2,A4 2,G4 2,G4 3,F4 1,E4 2,E4 2,E4 2,E4 2,E4 2,E4 1,F4 1,G4 6,F4 1,E4 1,D4 2,D4 2,D4 2,D4 1,E4 1,F4 6,E4 1,D4 1,C4 2,C5 4,A4 2,G4 3,F4 1,E4 2,F4 2,E4 4,D4 4,C4 8'],
+    silent: [96, 'G4 3,A4 1,G4 2,E4 6,G4 3,A4 1,G4 2,E4 6,D5 4,D5 2,B4 6,C5 4,C5 2,G4 6,A4 4,A4 2,C5 3,B4 1,A4 2,G4 3,A4 1,G4 2,E4 6,A4 4,A4 2,C5 3,B4 1,A4 2,G4 3,A4 1,G4 2,E4 6,D5 4,D5 2,F5 3,D5 1,B4 2,C5 6,E5 6,C5 3,G4 1,E4 2,G4 3,F4 1,D4 2,C4 12'],
+    gentlemen: [132, 'A4 2,A4 2,E5 2,E5 2,D5 2,C5 2,B4 2,A4 2,G4 2,A4 2,B4 2,C5 2,D5 2,E5 6,A4 2,A4 2,E5 2,E5 2,D5 2,C5 2,B4 2,A4 2,G4 2,A4 2,B4 2,C5 2,D5 2,E5 6,E5 2,F5 2,D5 2,E5 2,F5 2,G5 2,A5 2,E5 2,D5 2,C5 2,A4 2,B4 2,C5 2,D5 4,E5 2,D5 2,C5 2,B4 2,A4 2,G4 2,A4 4,C5 2,B4 2,A4 4']
+  };
+  const hz = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); const k = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 }[m[1]] + (m[2] ? 1 : 0) + (m[3] - 4) * 12; return 440 * Math.pow(2, k / 12); };
+  const song = (bpm, src, minor) => {
+    const grid = []; let p = 0; for (const [n, d] of src.split(',').map(x => x.split(' '))) { grid[p] = n; p += +d; }
+    let last = 'C4';
+    return { bpm, len: p, step(a, i, t, spb) {
+      if (grid[i]) { last = grid[i]; a.bell(hz(grid[i]) * 2, t, .7, .09, a.mus); }
+      if (i % 2 === 0) a.noise(t, .05, { g: i % 4 === 0 ? .06 : .03, f: 7000, dest: a.mus });
+      if (i % 8 === 0) a.osc(hz(last) / 4, t, spb * 6, { type: 'triangle', g: .2, dest: a.mus });
+    } };
+  };
+  AU.songs = [AU.loops.jingle].concat(Object.values(SONGS).map(([b, m]) => song(b, m)));
+  try { if (localStorage.getItem('jj-music') === 'off') AU.musicOn = false; } catch {}
 })();
 
 /* ---------------- Announcer voice (browser speech) ---------------- */

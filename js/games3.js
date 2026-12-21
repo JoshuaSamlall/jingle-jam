@@ -686,37 +686,73 @@ GAMES.awards = {
 // The laptop plays each song itself through a hidden YouTube player (audio only: the video sits off-screen),
 // so nothing about the song shows on the TV. If a video refuses to play, the backups are tried, then the song is skipped.
 const SPOT = {
-  yt: null, ready: false, loading: false, ids: [], k: 0, want: false, ok: false, err: '', onFail: null, failT: 0,
+  yt: null, ready: false, loading: false, ids: [], k: 0, want: false, ok: false, err: '', onFail: null, failT: 0, watchT: 0,
+  status: '', onStatus: null, testing: false,
+  say(st) { if (st === this.status) return; this.status = st; try { this.onStatus && this.onStatus(st); } catch {} },
   init() {
     if (this.loading || this.yt) return; this.loading = true;
     let h = $('#spotHost'); if (!h) { h = document.createElement('div'); h.id = 'spotHost'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); }
     const el = document.createElement('div'); el.id = 'ytp'; h.append(el);
     const make = () => {
-      this.yt = new YT.Player('ytp', { width: 320, height: 200, host: 'https://www.youtube-nocookie.com',
-        playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1 },
+      this.yt = new YT.Player('ytp', { width: 240, height: 240, host: 'https://www.youtube-nocookie.com',
+        playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, origin: location.origin },
         events: {
           onReady: () => { this.ready = true; try { this.yt.setVolume(100); this.yt.unMute(); } catch {} if (this.want) this.load(); },
-          onStateChange: e => { if (e.data === 1) { this.ok = true; clearTimeout(this.failT); } },
-          onError: () => this.next()
+          onStateChange: e => { if (e.data === 1) { this.ok = true; this.unblock(); clearTimeout(this.failT); try { if (this.yt.isMuted()) this.yt.unMute(); this.yt.setVolume(100); } catch {} this.say('playing'); } },
+          onError: e => { this.say('broken video (' + (e && e.data) + '), trying backup'); this.next(); }
         } });
     };
     if (window.YT && YT.Player) return make();
     const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { prev && prev(); make(); };
     const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true;
-    sc.onerror = () => { this.err = 'YouTube did not load. Check the laptop’s internet.'; this.loading = false; };
+    sc.onerror = () => { this.err = 'YouTube did not load. Check the laptop’s internet.'; this.loading = false; this.say('YouTube did not load (no internet on the laptop?)'); };
     document.head.append(sc);
   },
+  // Browsers refuse to start sound until someone has clicked the page. Then: one big button on the TV.
+  block() {
+    if ($('#tuneGate')) return;
+    const b = document.createElement('button'); b.id = 'tuneGate'; b.textContent = '🔊 Click here to start the music';
+    b.onclick = () => { try { AU.unlock && AU.unlock(); this.yt.unMute(); this.yt.setVolume(100); this.yt.playVideo(); } catch {} b.remove(); };
+    document.body.append(b); this.say('blocked: click the laptop screen once');
+  },
+  unblock() { const g = $('#tuneGate'); if (g) g.remove(); },
+  state() { try { return this.yt.getPlayerState(); } catch { return -9; } },
   load() {
     const id = this.ids[this.k]; if (!id) return this.fail();
-    this.ok = false;
+    this.ok = false; this.say('loading');
     try { this.yt.loadVideoById({ videoId: id, startSeconds: 0 }); this.yt.setVolume(100); this.yt.unMute(); } catch { return this.next(); }
-    clearTimeout(this.failT); this.failT = setTimeout(() => { if (this.want && !this.ok) this.next(); }, 9000); // stuck loading: try the backup
+    clearTimeout(this.failT); clearInterval(this.watchT);
+    const t0 = Date.now(), active = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
+    this.watchT = setInterval(() => {
+      if (!this.want) return clearInterval(this.watchT);
+      const st = this.state(), dt = Date.now() - t0;
+      if (st === 1) { try { if (this.yt.isMuted()) this.yt.unMute(); } catch {} if (!this.ok) { this.ok = true; this.unblock(); this.say('playing'); } return; }
+      if (this.ok) return; // was playing, now buffering or paused by the host
+      if (dt > 2500 && dt < 9000) try { this.yt.playVideo(); } catch {}
+      if (dt > 4000 && !active()) return this.block(); // waiting on a click: don't throw the song away
+      if (dt > 9000 && !$('#tuneGate')) { clearInterval(this.watchT); this.say('stuck, trying backup'); this.next(); }
+    }, 700);
   },
   next() { if (!this.want) return; this.k++; if (this.k < this.ids.length && this.ready) this.load(); else this.fail(); },
-  fail() { clearTimeout(this.failT); this.want = false; const f = this.onFail; this.onFail = null; f && f(); },
-  play(ids, onFail) { this.ids = (ids || []).slice(); this.k = 0; this.want = true; this.ok = false; this.onFail = onFail || null; if (this.err) return; /* YouTube unreachable: keep the round going, the host can play it from the remote link */ if (!this.yt) return this.init(); if (this.ready) this.load(); },
-  again() { if (this.yt && this.ready) try { this.yt.seekTo(0, true); this.yt.playVideo(); } catch {} },
-  pause() { this.want = false; clearTimeout(this.failT); if (this.yt && this.ready) try { this.yt.pauseVideo(); } catch {} },
+  fail() { clearTimeout(this.failT); clearInterval(this.watchT); this.unblock(); this.want = false; this.say('this song won’t play'); const f = this.onFail; this.onFail = null; f && f(); },
+  play(ids, onFail) { this.ids = (ids || []).slice(); this.k = 0; this.want = true; this.ok = false; this.onFail = onFail || null; if (this.err) { this.say(this.err); return; } if (!this.yt) return this.init(); if (this.ready) this.load(); },
+  again() { if (this.yt && this.ready) try { this.want = true; this.yt.seekTo(0, true); this.yt.unMute(); this.yt.playVideo(); } catch {} },
+  pause() { this.want = false; clearTimeout(this.failT); clearInterval(this.watchT); this.unblock(); if (this.yt && this.ready) try { this.yt.pauseVideo(); } catch {} },
+  id() { return this.ids[this.k] || ''; },
+  hold() { clearInterval(this.watchT); if (this.yt && this.ready) try { this.yt.pauseVideo(); } catch {} },
+  resume() { if (this.yt && this.ready) try { this.want = true; this.yt.unMute(); this.yt.playVideo(); } catch {} },
+  // Remote "Test sound": play a Christmas song on the laptop for 8 s and report back.
+  test(report) {
+    const x = TUNES.find(t => t.yt && t.g === 'xmas') || TUNES.find(t => t.yt);
+    this.testing = true; this.status = '';
+    const done = msg => { if (!this.testing) return; this.testing = false; this.onStatus = prevOn; report(msg); };
+    const prevOn = this.onStatus;
+    this.onStatus = st => { if (st === 'playing') { done('✅ YouTube is playing on the laptop. If you hear nothing, turn up the TV/laptop volume.'); setTimeout(() => this.pause(), 8000); }
+      else if (/blocked/.test(st)) done('⚠️ The laptop needs one click: click the button on the TV, then test again.');
+      else if (/won’t play|did not load/.test(st)) done('❌ ' + st); };
+    this.play(x.yt, () => done('❌ No test video would play. Check the laptop’s internet.'));
+    setTimeout(() => done(this.err ? '❌ ' + this.err : '❌ YouTube did not start within 15 s. Check the laptop’s internet.'), 15000);
+  },
 };
 const spLink = x => 'https://www.youtube.com/watch?v=' + ((x.yt && x.yt[0]) || '') ;
 GAMES.tune = {
@@ -731,7 +767,7 @@ GAMES.tune = {
   say: 'Name That Tune! Ears open.',
   boardEvery: 5,
   start(E) {
-    SPOT.init();
+    SPOT.init(); SPOT.onStatus = () => E.changed();
     const pool = TUNES.map((x, i) => i).filter(i => TUNES[i].yt && E.opts.genres.includes(TUNES[i].g));
     const fresh = pool.filter(i => !(E.st.used.tunes || []).includes(i));
     E.g.list = shuffle(fresh.length >= Math.min(E.opts.n, pool.length) ? fresh : pool).slice(0, E.opts.n); E.g.n = 0;
@@ -758,9 +794,15 @@ GAMES.tune = {
   secret(E, s) {
     if (!s || s.idx === undefined) return null;
     const x = TUNES[s.idx];
-    return { text: `Now playing: “${x.t}” by ${x.a}`, acts: [['replay', '↺ Restart the song'], ['stop', '⏸ Stop the music']] };
+    const st = SPOT.status === 'playing' ? '🔊 Playing on the laptop' : SPOT.status ? '⚠️ Laptop: ' + SPOT.status : '';
+    return { text: `Now playing: “${x.t}” by ${x.a}`, note: st, yt: s.scr === 'tune' ? SPOT.id() || (x.yt && x.yt[0]) : '', acts: s.scr === 'tune' ? [['play', '▶ Play'], ['hold', '⏸ Pause song'], ['replay', '↺ Restart'], ['backup', '🔁 No sound? Try another copy'], ['skip', '⏭ Skip this song']] : [['replay', '↺ Play it again'], ['stop', '⏹ Stop the music']] };
   },
-  hostAct(E, op) { if (op === 'replay') SPOT.again(); if (op === 'stop') SPOT.pause(); },
+  hostAct(E, op) {
+    if (op === 'replay') SPOT.again(); if (op === 'stop') SPOT.pause(); if (op === 'play') SPOT.resume(); if (op === 'hold') SPOT.hold();
+    if (op === 'backup') { SPOT.want = true; SPOT.k = (SPOT.k + 1) % Math.max(1, SPOT.ids.length); SPOT.ready && SPOT.load(); }
+    if (op === 'skip' && E.step && E.step.scr === 'tune' && E.step.mode === 'input') { SPOT.pause(); this.advance(E); }
+    E.changed();
+  },
   key(E, s, k) { if (k === 'r') { SPOT.again(); return true; } return false; },
   validate(E, s, pid, d) { const i = +d; return Number.isInteger(i) && i >= 0 && i < s.opts.length ? i : null; },
   close(E, s) {
@@ -814,7 +856,7 @@ function hatAssign(st, pids) {
   }
   return out;
 }
-const teamTotals = st => [0, 1, 2].map(t => Object.values(st.players).filter(p => p.team === t && !p.gone).reduce((n, p) => n + (p.score || 0), 0));
+const teamTotals = st => [0, 1, 2].map(t => Object.values(st.players).filter(p => p.team === t && !p.gone).reduce((n, p) => n + (p.score || 0), 0) + ((st.tadj || [])[t] || 0));
 const HAT_HMM = [
   'Hmmm. Difficult. Very difficult.', 'Ahh. Now what do we have here?', 'Eh-eh! This one is interesting.', 'Let me see. Let me see inside this head.',
   'Hmm. Plenty going on in here.', 'Oh ho! I know your type.', 'Sit still. The Hat is thinking.', 'Well, well, well.',
@@ -973,7 +1015,7 @@ GAMES.taboo = {
     if (s.scr === 'tbcue') return pid === s.giver ? { scr: 'wait', ok: true, title: 'You’re describing!', sub: 'Your card appears here when the host starts the clock.' } : { scr: 'wait', title: `${E.name(s.giver)} is describing`, sub: E.g.team[pid] === s.t ? 'Get ready to shout guesses!' : 'Get ready to catch fouls.' };
     if (s.scr !== 'taboo' || s.mode !== 'input') return null;
     const c = TABOO[s.card];
-    if (pid === s.giver) return { scr: 'tgive', d: c.w, b: c.b, n: s.ci };
+    if (pid === s.giver) return { scr: 'tgive', d: c.w, b: c.b, n: s.ci, got: s.got.length, last: s.got[s.got.length - 1] || '' };
     if (E.g.team[pid] === s.t) return { scr: 'wait', title: 'Shout your guesses!', sub: `${E.name(s.giver)} is describing. ✓ ${s.got.length} so far` };
     const pd = s.pend ? (s.pend.by === pid ? 'mine' : E.g.team[pid] === E.g.team[s.pend.by] ? 'confirm' : 'other') : '';
     return { scr: 'tfoul', d: c.w, b: c.b, n: s.ci, who: E.name(s.giver), pend: pd, pby: s.pend ? E.name(s.pend.by) : '', pk: s.pend ? s.pend.k : 0 };
@@ -981,10 +1023,12 @@ GAMES.taboo = {
   // A foul only counts once a teammate of the caller confirms it, so nobody can spam FOUL.
   foul(E, s, by) { s.pend = null; s.foul++; E.award(s.giver, -50, s); E.stat(s.giver, 'fouls'); E.stat(by, 'foulcaller'); E.sfx('bad'); E.say('Foul!'); s.lastFoul = E.name(by); s.ci++; s.card = this.card(E); E.changed(); },
   accept(E, s, pid, d) {
-    if (s.scr !== 'taboo' || !d || (d.k !== 'confirm' && d.k !== 'nofoul' && d.n !== s.ci)) return false;
+    if (s.scr !== 'taboo' || !d || (d.k !== 'confirm' && d.k !== 'nofoul' && d.k !== 'undo' && d.n !== s.ci)) return false;
     const c = TABOO[s.card];
     if (d.k === 'got' && pid === s.giver) {
       s.got.push(c.w); this.members(E, s.t).forEach(p => E.award(p, 50, s)); E.stat(s.giver, 'taboo'); E.sfx('ding');
+    } else if (d.k === 'undo' && pid === s.giver && s.got.length) { // tapped Got it by mistake
+      s.got.pop(); this.members(E, s.t).forEach(p => E.award(p, -50, s)); E.sfx('whoosh'); E.changed(); return false;
     } else if (d.k === 'skip' && pid === s.giver) { s.skip++; E.sfx('whoosh'); }
     else if (d.k === 'foul' && E.g.team[pid] !== s.t) {
       if (s.pend) return false;

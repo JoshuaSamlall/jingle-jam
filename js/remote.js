@@ -22,6 +22,7 @@ const Remote = (() => {
     if (!m || m.t !== 'adm') return;
     lastHeard = Date.now(); status();
     if (m.bad) { $('#rmbody').innerHTML = '<p class="big">This remote link is out of date.</p><p class="muted">Open 👥 Guests & teams on the laptop and scan the phone QR again.</p>'; return; }
+    if (m.note) { toastR(m.note); return; }
     if (m.bk) { try { localStorage.setItem('jj-remote-bk', JSON.stringify({ t: Date.now(), s: m.bk })); } catch {} if (wantFile) { wantFile = false; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(m.bk)], { type: 'application/json' })); a.download = 'jingle-jam-' + m.bk.code + '.json'; document.body.append(a); a.click(); a.remove(); } return; }
     st = m; render();
   }
@@ -30,7 +31,7 @@ const Remote = (() => {
     const busy = document.activeElement && document.activeElement.closest && document.activeElement.closest('#rmbody input');
     const ctl = `<div class="rmctl"><p class="rmph">${['setup', 'howto', 'gameover'].includes(st.phase) ? '<button class="big ghost" data-r="arrive">🚪 Show who’s here on TV (arrival screen)</button>' : ''}
       ${st.phase === 'hub' ? (st.arrive ? 'TV: arrival screen' : 'TV: games menu') : esc(st.game) + (st.label ? ' · ' + esc(st.label) : '')}</p>
-      ${st.secret ? `<div class="rsecret"><small>🤫 Only you can see this</small><p>${esc(st.secret.text)}</p>${(st.secret.acts || []).map(([a, l]) => `<button class="big ghost" data-ga="${esc(a)}">${esc(l)}</button>`).join('')}${st.secret.link ? `<a class="rlink" href="${esc(st.secret.link)}" target="_blank" rel="noopener">${esc(st.secret.linkText || 'Open')}</a>` : ''}</div>` : ''}
+      ${st.secret ? `<div class="rsecret"><small>🤫 Only you can see this</small><p>${esc(st.secret.text)}</p>${st.secret.note ? `<p class="rsnote">${esc(st.secret.note)}</p>` : ''}${(st.secret.acts || []).map(([a, l]) => `<button class="big ghost" data-ga="${esc(a)}">${esc(l)}</button>`).join('')}${st.secret.yt ? '<button class="big ghost" data-phone="1">📱 Laptop silent? Play it on this phone</button>' : ''}</div>` : ''}
       ${st.next ? `<button class="big go" data-r="next">${esc(st.next)} ▶</button>` : ''}
       ${st.phase === 'howto' ? '<button class="big" data-r="skip">Skip the how-to</button>' : ''}
       ${st.phase === 'game' ? `<div class="rmrow"><button class="big ghost" data-r="pause">${st.mode === 'input' ? (st.paused ? '▶ Resume timer' : '⏸ Pause timer') : (st.paused ? '▶ Carry on' : '✋ Hold this screen')}</button>${st.mode === 'input' ? '<button class="big ghost" data-r="plus">+15 s</button>' : ''}</div>` : ''}
@@ -38,17 +39,31 @@ const Remote = (() => {
       ${st.list ? `<p class="rmph">Start a game</p><div class="rmgames">${st.list.map(([id, t, pl]) => `<button class="rmgame ${pl ? 'pl' : ''}" data-pick="${id}">${esc(t)}${pl ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
       ${st.phase === 'hub' || st.phase === 'gameover' ? '<button class="big" data-r="hat">🎩 Open the Sorting Hat</button>' : ''}
       ${st.phase === 'hub' ? (st.arrive ? '<button class="big ghost" data-r="games">🎮 Show the games menu on TV</button>' : '<button class="big ghost" data-r="arrive">🚪 Show the arrival screen on TV</button>') : ''}
-      ${['setup', 'howto', 'gameover'].includes(st.phase) ? '<button class="big ghost" data-r="hub">Back to games menu</button>' : ''}</div>`;
+      ${['setup', 'howto', 'gameover'].includes(st.phase) ? '<button class="big ghost" data-r="hub">Back to games menu</button>' : ''}
+      ${['setup', 'howto'].includes(st.phase) ? '<button class="big ghost rmend" data-r="end">⏹ Cancel this game</button>' : ''}
+      <div class="rmrow"><button class="big ghost" data-r="soundtest">🔊 Test sound</button><button class="big ghost" data-r="music">${st.music ? '🎵 Menu music: on' : '🔇 Menu music: off'}</button></div></div>`;
+    const pend = (st.pending || []).length ? `<div class="rmpend"><h3>🚪 Waiting to join</h3>${st.pending.map(x => `<div class="rpcard"><b>${esc(x.av)} ${esc(x.name)}</b>${x.real ? ` <small>(${esc(x.real)})</small>` : ''}
+      ${x.mname ? `<p class="rpwarn">⚠️ Looks like <b>${esc(x.mname)}</b> again (same name). Probably a second phone or a private window.</p>` : ''}
+      <button class="big go" data-adm="admit" data-p="${x.pid}">✅ Let them in as a new player</button>
+      <label>Or it’s someone already playing:<select data-mergesel="${x.pid}">${st.guests.map(g => `<option value="${g.pid}" ${g.pid === x.match ? 'selected' : ''}>${esc(g.av)} ${esc(g.name)}${g.real ? ' (' + esc(g.real) + ')' : ''}</option>`).join('')}</select></label>
+      <button class="big" data-adm="merge" data-p="${x.pid}">🔗 Same person: put them back as that player</button>
+      <button class="big ghost rmend" data-adm="deny" data-p="${x.pid}">🚫 Duplicate: don’t let this phone in</button></div>`).join('')}</div>` : '';
+    const pb0 = $('#rmpendbox'); if (pb0 && pb0.dataset.k !== JSON.stringify(st.pending || [])) { pb0.innerHTML = pend; pb0.dataset.k = JSON.stringify(st.pending || []); }
     const c = $('#rmctl'); if (c) c.innerHTML = ctl;
-    const k = JSON.stringify([st.guests.map(g => [g.pid, g.name, g.real, g.av, g.team, g.here]), st.teams]); // notes typed here are not echoed back into the page
+    phonePlayer();
+    const k = JSON.stringify([st.guests.map(g => [g.pid, g.name, g.real, g.av, g.team, g.here, g.score]), st.teams]); open.pts = $('#rmpts') ? $('#rmpts').open : open.pts; // notes typed here are not echoed back into the page
     if (busy && $('#rmlist')) { // never wipe what Joshua is typing
       st.guests.forEach(g => { const h = $(`[data-here="${g.pid}"]`); if (h) h.textContent = g.here ? 'here' : 'away'; }); return;
     }
     if (k === renderKey && $('#rmlist')) return; renderKey = k;
     const here = st.guests.filter(g => g.here).length;
-    $('#rmbody').innerHTML = `<button class="rmwho" data-go="rmguests">👥 Who’s here: ${here} of ${st.guests.length}</button><div id="rmctl">${ctl}</div>
+    $('#rmbody').innerHTML = `<button class="rmwho" data-go="rmguests">👥 Who’s here: ${here} of ${st.guests.length}</button><div id="rmpendbox" data-k='${esc(JSON.stringify(st.pending || []))}'>${pend}</div><div id="rmctl">${ctl}</div>
       <h3 class="rmh" id="rmguests">Guests <small>${here} here · ${st.guests.length} total</small></h3>
       <div id="rmlist">${st.guests.length ? st.guests.map(g => card(g)).join('') : '<p class="muted">Nobody has scanned in yet. Names appear here as guests join.</p>'}</div>
+      <details class="rmpts" id="rmpts" ${open.pts ? 'open' : ''}><summary>🧮 Fix points (misclicks)</summary>
+        ${st.sorted ? st.teams.map((t, i) => `<div class="rprow" style="--tc:${t.c}"><span>${t.e} ${esc(t.n)}</span><b>${t.pts}</b>${[-100, -50, 50, 100].map(d => `<button data-pts="${d}" data-tm="${i}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('')}</div>`).join('') : ''}
+        ${st.guests.map(g => `<div class="rprow"><span>${esc(g.av)} ${esc(g.name)}</span><b id="sc-${g.pid}">${g.score}</b>${[-100, -50, 50, 100].map(d => `<button data-pts="${d}" data-pp="${g.pid}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('')}</div>`).join('')}
+      </details>
       <button class="big ghost rmend" data-newshow="1">🆕 New game (clear everyone)</button>
       <button class="big ghost" data-bk="1">💾 Save a backup of the show to this phone</button>
       <details class="rmteams"><summary>Rename teams</summary>${st.teams.map((t, i) => `<label style="--tc:${t.c}">${t.e}<input data-tn="${i}" value="${esc(t.n)}"></label>`).join('')}</details>`;
@@ -64,8 +79,25 @@ const Remote = (() => {
       <button type="button" class="rkick" data-kick="${g.pid}">🚪 ${esc(g.name)} left the party</button>
       <p class="rsaved" id="sv-${g.pid}"></p></details>`;
   }
+  // Fallback: the song plays from Joshua's phone (same video as the laptop, so the answers still match). Never leaves the console.
+  let ppId = '';
+  function phonePlayer(start) {
+    const id = st && st.secret && st.secret.yt || '';
+    let box = $('#rmplayer');
+    if (!id || (ppId && id !== ppId && !start)) { if (box) box.remove(); ppId = ''; if (!start || !id) return; }
+    if (!start) return;
+    if (!box) { box = document.createElement('div'); box.id = 'rmplayer'; const c = $('#rmctl'); (c ? c.parentNode : $('#rmbody')).insertBefore(box, c ? c.nextSibling : null); }
+    ppId = id;
+    box.innerHTML = `<small>📱 Playing on this phone (tap ▶ if it doesn't start). Hold your phone near the mic or connect a speaker.</small><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&controls=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe><button class="big ghost" data-phoneoff="1">✕ Stop playing on this phone</button>`;
+  }
+  function toastR(msg) { let t = $('#rmtoast'); if (!t) { t = document.createElement('div'); t.id = 'rmtoast'; document.body.append(t); } t.textContent = msg; t.className = 'on'; clearTimeout(t._t); t._t = setTimeout(() => { t.className = ''; }, 9000); t.onclick = () => { t.className = ''; }; }
   const saved = pid => { const e = $('#sv-' + pid); if (e) { e.textContent = '✓ Saved'; setTimeout(() => { if (e) e.textContent = ''; }, 1500); } };
   function onClick(e) {
+    if (e.target.closest('[data-phone]')) { send({ op: 'gact', a: 'hold' }); phonePlayer(true); return; }
+    if (e.target.closest('[data-phoneoff]')) { const b = $('#rmplayer'); if (b) b.remove(); ppId = ''; return; }
+    if (e.target.closest('[data-r="soundtest"]')) toastR('Testing the laptop sound… listen to the TV.');
+    const ad = e.target.closest('[data-adm]'); if (ad) { const pid = ad.dataset.p, op = ad.dataset.adm; const into = op === 'merge' ? ($(`[data-mergesel="${pid}"]`) || {}).value : undefined; if (op === 'merge' && !into) return; send({ op, pid, into }); ad.disabled = true; ad.textContent = 'Done ✓'; return; }
+    const pb = e.target.closest('[data-pts]'); if (pb) { const d = +pb.dataset.pts; send(pb.dataset.pp ? { op: 'pts', pid: pb.dataset.pp, d } : { op: 'pts', team: +pb.dataset.tm, d }); try { navigator.vibrate && navigator.vibrate(15); } catch {} return; }
     const ga = e.target.closest('[data-ga]'); if (ga) { send({ op: 'gact', a: ga.dataset.ga }); return; }
     const kb = e.target.closest('[data-kick]'); if (kb) { if (kb.dataset.sure) { send({ op: 'kick', pid: kb.dataset.kick }); kb.textContent = 'Removed'; kb.disabled = true; } else { kb.dataset.sure = '1'; kb.textContent = 'Tap again to remove them'; setTimeout(() => { if (kb.isConnected && !kb.disabled) { delete kb.dataset.sure; kb.textContent = '🚪 Left the party'; } }, 4000); } return; }
     const ns = e.target.closest('[data-newshow]'); if (ns) { if (ns.dataset.sure) { send({ op: 'newshow' }); ns.textContent = 'Starting a new show… scan the new remote QR on the laptop'; ns.disabled = true; } else { ns.dataset.sure = '1'; ns.textContent = 'Tap again: clears everyone and all scores'; setTimeout(() => { if (!ns.disabled) { delete ns.dataset.sure; ns.textContent = '🆕 New game (clear everyone)'; } }, 4000); } return; }

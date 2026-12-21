@@ -48,7 +48,10 @@ const Host = (() => {
     bank(key, arr, n = 1) { // draw unused items, remembering across games tonight
       const used = ST.used[key] = ST.used[key] || [];
       let idx = arr.map((_, i) => i).filter(i => !used.includes(i));
-      if (idx.length < n) { ST.used[key] = []; idx = arr.map((_, i) => i); }
+      if (idx.length < n) { // bank ran out: free only the oldest, so the last ~150 never come back
+      const keep = Math.max(0, Math.min(150, arr.length - n * 3)); ST.used[key] = used.slice(used.length - keep);
+      idx = arr.map((_, i) => i).filter(i => !ST.used[key].includes(i));
+    }
       const out = shuffle(idx).slice(0, n); ST.used[key].push(...out); return out.map(i => arr[i]);
     },
     left: () => ST.step ? Math.max(0, (paused ? pauseLeft : ST.step.deadline - now())) : 0,
@@ -119,14 +122,15 @@ const Host = (() => {
   const admins = new Map(); let admT = 0, admLast = '';
   const hostKey = () => ST.hkey || (ST.hkey = rid(8));
   const remoteUrl = () => joinUrl(ST.code) + '&hostkey=' + hostKey();
+  function locked() { return ST.order.some(q => P()[q] && !P()[q].gone) && (teamsOf(ST).sorted || ST.history.length > 0 || ST.phase === 'game' || ST.phase === 'board'); }
   function admState() {
     const G = GAMES[ST.gid], N = ST.notes || {}, T = teamsOf(ST);
     return { t: 'adm', ok: 1, phase: ST.phase, arrive: !!ST.arrive, game: G ? G.title : '', label: ST.step ? (ST.step.label || '') : '', next: ST.phase === 'hub' ? '' : ST.phase === 'setup' ? 'Start game' : ST.phase === 'howto' ? 'Next tip' : ST.phase === 'gameover' ? 'Back to games' : (ST.step && ST.step.nextLabel) || (ST.step && ST.step.mode === 'input' ? 'Close answers' : 'Next'),
-      paused: ST.step ? (ST.step.mode === 'input' ? paused : !!ST.step.hold) : false, mode: ST.step ? ST.step.mode : '',
+      pending: Object.entries(ST.pending || {}).map(([pid, x]) => ({ pid, ...x, mname: x.match && P()[x.match] ? P()[x.match].name : '' })), music: AU.musicOn, paused: ST.step ? (ST.step.mode === 'input' ? paused : !!ST.step.hold) : false, mode: ST.step ? ST.step.mode : '',
       list: ['hub', 'gameover'].includes(ST.phase) ? GAME_ORDER.map(id => [id, GAMES[id].title, ST.history.some(h => h.gid === id)]) : null,
       secret: G && G.secret && ST.phase === 'game' ? G.secret(E, ST.step) : null,
-      sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c })),
-      guests: ST.order.filter(pid => P()[pid] && !P()[pid].gone).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, real: p.real || '', av: p.av, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
+      sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c, pts: teamTotals(ST)[t] })),
+      guests: ST.order.filter(pid => P()[pid] && !P()[pid].gone).map(pid => { const p = P()[pid], n = N[pid] || {}; return { pid, name: p.name, real: p.real || '', av: p.av, score: p.score || 0, here: isActive(pid), team: p.team ?? null, note: n.note || '', fact: n.fact || '', knows: n.knows || [], nu: (ST.inbox || []).includes(pid) }; }) };
   }
   function pushAdmin(force) {
     if (!admins.size || !net) return;
@@ -148,7 +152,18 @@ const Host = (() => {
       ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); lastKey = ''; changed();
     } else if (m.op === 'tname' && [0, 1, 2].includes(m.i) && String(m.v || '').trim()) { teamsOf(ST).names[m.i] = String(m.v).trim().slice(0, 28); lastKey = ''; changed(); }
     else if (m.op === 'kick' && P()[m.pid]) { P()[m.pid].gone = true; ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); const c = cidOf[m.pid]; if (c) net.send(c, { t: 'kicked' }); lastKey = ''; changed(); checkAllIn(); }
+    else if (m.op === 'pts' && Number.isFinite(+m.d) && Math.abs(+m.d) <= 5000) { // host fixes a misclick
+      const d = Math.round(+m.d);
+      if (m.pid && P()[m.pid]) { const p = P()[m.pid]; const v = Math.max(-p.score, d); p.score += v; p.gscore = Math.max(0, (p.gscore || 0) + v); toast(`${p.name}: ${v > 0 ? '+' : ''}${v} (host)`); }
+      else if ([0, 1, 2].includes(m.team)) { ST.tadj = ST.tadj || [0, 0, 0]; ST.tadj[m.team] += d; toast(`${teamInfo(ST, m.team).n}: ${d > 0 ? '+' : ''}${d} (host)`); }
+      lastKey = ''; changed(); resendAll();
+    }
+    else if (m.op === 'admit' && (ST.pending || {})[m.pid]) { (ST.approved = ST.approved || {})[m.pid] = true; delete ST.pending[m.pid]; const c = cidOf[m.pid]; if (c) net.send(c, { t: 'who' }); changed(); }
+    else if (m.op === 'merge' && (ST.pending || {})[m.pid] && P()[m.into]) { const c = cidOf[m.pid]; delete ST.pending[m.pid]; (ST.denied = ST.denied || {})[m.pid] = true; P()[m.into].gone = false; if (c) net.send(c, { t: 'adopt', pid: m.into }); toast(`${P()[m.into].name} is back on their own team.`); changed(); }
+    else if (m.op === 'deny' && (ST.pending || {})[m.pid]) { const c = cidOf[m.pid]; delete ST.pending[m.pid]; (ST.denied = ST.denied || {})[m.pid] = true; if (c) net.send(c, { t: 'denied' }); changed(); }
     else if (m.op === 'newshow') { newShow(); return; }
+    else if (m.op === 'soundtest') { AU.sfx('fanfare'); const busy = ST.gid === 'tune' && ST.step && ST.step.mode === 'input'; if (busy) net.send(cid, { t: 'adm', note: 'A song is playing right now: use the song buttons instead.' }); else SPOT.test(msg => net.send(cid, { t: 'adm', note: msg })); return; }
+    else if (m.op === 'music') { AU.setMusic(!AU.musicOn); if (AU.musicOn && ST.phase === 'hub') AU.loop('jingle'); renderTV(); }
     else if (m.op === 'backup') { const s = snapshot(); delete s.voices; net.send(cid, { t: 'adm', bk: s }); return; }
     else if (m.op === 'next') next();
     else if (m.op === 'pick' && GAMES[m.gid] && ['hub', 'gameover'].includes(ST.phase)) { ST.arrive = false; openSetup(m.gid); }
@@ -160,6 +175,7 @@ const Host = (() => {
     }
     else if (m.op === 'plus' && ST.phase === 'game') addTime(15);
     else if (m.op === 'end' && (ST.phase === 'game' || ST.phase === 'board')) endGame();
+    else if (m.op === 'end' && ['setup', 'howto'].includes(ST.phase)) toHub();
     else if (m.op === 'hat' && (ST.phase === 'hub' || ST.phase === 'gameover')) { ST.arrive = false; openSetup('hat'); }
     else if (m.op === 'hub' && ['setup', 'howto', 'gameover', 'board'].includes(ST.phase)) toHub();
     else if (m.op === 'skip' && ST.phase === 'howto') beginGame();
@@ -219,6 +235,17 @@ const Host = (() => {
       if (cidOf[pid] && cidOf[pid] !== cid) delete pidOf[cidOf[pid]];
       cidOf[pid] = cid; pidOf[cid] = pid; delete sent[pid];
       let p = P()[pid];
+      // Anti-cheat: once the show is going, a brand-new phone (or a private window) waits for the host to let it in.
+      if (!p && (ST.denied || {})[pid]) { net.send(cid, { t: 'denied' }); return; }
+      if (!p && locked() && !(ST.approved || {})[pid]) {
+        const real0 = String(m.real || '').replace(/\s+/g, ' ').trim().slice(0, 30), pend = ST.pending = ST.pending || {};
+        const lc = x => String(x || '').toLowerCase().trim();
+        const match = ST.order.find(q => P()[q] && ((real0 && lc(P()[q].real) === lc(real0)) || lc(P()[q].name) === lc(m.name)));
+        const isNew = !pend[pid]; pend[pid] = { name: String(m.name || '').trim().slice(0, 14), real: real0, av: AVATARS.includes(m.av) ? m.av : '🙂', t: now(), match: match || '' };
+        net.send(cid, { t: 'held' });
+        if (isNew) { AU.sfx('pop'); toast('🚪 Someone new wants to join. Host: check your phone remote.'); changed(); }
+        return;
+      }
       if (!p) {
         const used = Object.values(P()).map(x => x.col);
         p = P()[pid] = { name, av, col: COLORS.find(c => !used.includes(c)) || pick(COLORS), score: 0, gscore: 0, seen: now(), joined: now() };
@@ -376,17 +403,17 @@ const Host = (() => {
   }
   function gameOver() {
     const G = GAMES[ST.gid];
-    ST.phase = 'gameover'; AU.stopLoop(); AU.sfx('fanfare');
+    try { SPOT.pause(); } catch {} paused = false; ST.phase = 'gameover'; AU.stopLoop(); AU.sfx('fanfare');
     const ranked = ST.order.filter(p => P()[p] && !P()[p].gone && P()[p].gscore > 0).sort((a, b) => P()[b].gscore - P()[a].gscore);
     if (ranked[0]) { ST.history.push({ gid: ST.gid, pid: ranked[0], t: now() }); VOICE.say(`That's the end of ${G.title}! Your champion is ${E.name(ranked[0])}!`); }
     changed(); setTimeout(() => FX.confetti(260), 400); setTimeout(() => FX.confetti(120, [.5, .75]), 1600);
   }
   function endGame() { if (ST.phase === 'game' || ST.phase === 'board') { if (ST.step) ST.step.mode = 'closed'; gameOver(); } }
-  function toHub() { try { SPOT.pause(); } catch {} ST.phase = 'hub'; ST.gid = null; ST.step = null; AU.loop('jingle'); changed(); }
+  function toHub() { try { SPOT.pause(); } catch {} paused = false; ST.phase = 'hub'; ST.gid = null; ST.step = null; AU.loop('jingle'); changed(); }
   function togglePause() {
     const s = ST.step; if (!s || s.mode !== 'input') return;
-    if (!paused) { paused = true; pauseLeft = Math.max(0, s.deadline - now()); AU.stopLoop(); }
-    else { paused = false; s.deadline = now() + pauseLeft; AU.loop(s.music || 'think'); }
+    if (!paused) { paused = true; pauseLeft = Math.max(0, s.deadline - now()); AU.stopLoop(); if (ST.gid === 'tune') try { SPOT.hold(); } catch {} }
+    else { paused = false; s.deadline = now() + pauseLeft; if (s.music !== false) AU.loop(s.music || 'think'); if (ST.gid === 'tune') try { SPOT.resume(); } catch {} }
     resendAll(); renderTV();
   }
   function addTime(sec) { const s = ST.step; if (!s || s.mode !== 'input') return; if (paused) pauseLeft += sec * 1000; else s.deadline += sec * 1000; s.total += sec * 1000; resendAll(); }
@@ -754,5 +781,5 @@ const Host = (() => {
     renderTV();
     VOICE.say(ST.order.length ? 'Welcome back to Jingle Jam Live!' : 'Welcome to Jingle Jam Live! Grab your phones and scan the code to join.');
   }
-  return { welcome, E, debug: () => ST };
+  return { welcome, E, debug: () => ST, saveNow: () => saveNow(), busy: () => !!ST && ['game', 'board', 'howto'].includes(ST.phase) };
 })();

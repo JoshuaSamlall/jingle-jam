@@ -112,6 +112,9 @@ const Player = (() => {
     if (m.t === 'who') return hello();
     if (m.t === 'pong') { if (m.h && m.h !== viewHash) send({ t: 'sync' }); return; }
     if (m.t === 'kicked') { view = null; joined = false; store.set(PKEY, { ...me, room: null }); app().innerHTML = `<div class="pwait"><h2>You’ve been removed from the game</h2><p><a href="?room=${esc(room)}${KEEPQ}">Rejoin</a></p></div>`; return; }
+    if (m.t === 'held') { if (!view || view.scr !== 'held') { view = { scr: 'held' }; app().innerHTML = '<div class="pwait"><div class="bigemoji">🚪</div><h2>Hang tight!</h2><p class="muted big">The show has started. The host will let you in in a moment.</p></div>'; } return; }
+    if (m.t === 'adopt' && m.pid) { me = { ...me, pid: String(m.pid).slice(0, 20) }; store.set(PKEY, me); view = null; hello(); send({ t: 'sync' }); return; }
+    if (m.t === 'denied') { view = { scr: 'held' }; joined = false; app().innerHTML = '<div class="pwait"><div class="bigemoji">🙅</div><h2>The host didn’t let this phone in</h2><p class="muted big">You’re already playing on another phone. Ask the host if this is a mistake.</p></div>'; return; }
     if (m.t === 'err') return feedback(m.msg);
     if (m.t === 'view') {
       viewHash = strHash(JSON.stringify(m.v));
@@ -209,7 +212,7 @@ const Player = (() => {
         return `<div class="pdraw"><p class="dword">Draw: <b>${esc(v.word)}</b></p><canvas id="pad" width="800" height="600"></canvas>
           <div class="dtools"><div class="dcols">${['#111111', '#e63946', '#1b998b', '#3a6ff7', '#f4a300', '#8b5a2b', '#9b5de5', '#ffffff'].map((c, i) => `<button class="dc ${i ? '' : 'on'}" data-c="${c}" style="--c:${c}" aria-label="colour"></button>`).join('')}</div>
           <div class="dsz">${[3, 7, 16].map((w, i) => `<button class="ds ${i === 1 ? 'on' : ''}" data-w="${w}"><i style="--w:${w}px"></i></button>`).join('')}<button class="dbtn" id="dundo">Undo</button><button class="dbtn" id="dclear">Clear</button></div></div></div>`;
-      case 'tgive': return `<div class="ptaboo"><p class="pprompt">Describe this. Don’t say:</p><div class="tcard"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="tbtns"><button class="big go" id="tgot">✓ Got it</button><button class="big" id="tskip">Skip</button></div></div>`;
+      case 'tgive': return `<div class="ptaboo"><p class="pprompt">Describe this. Don’t say:</p><div class="tcard"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="tbtns"><button class="big go" id="tgot">✓ They said it</button><button class="big" id="tskip">Skip</button></div>${v.got ? `<button class="tundo" id="tundo">↩ Oops, undo “${esc(v.last)}” (−50)</button>` : ''}</div>`;
       case 'tfoul': return `<div class="ptaboo"><p class="pprompt">${esc(v.who)} is describing. Banned:</p><div class="tcard rival"><b>${esc(v.d)}</b>${v.b.map(x => `<span>${esc(x)}</span>`).join('')}</div>${
         v.pend === 'confirm' ? `<div class="fconf"><p>🚨 <b>${esc(v.pby)}</b> called FOUL. Did they say a banned word?</p><button class="buzzer foul" id="tconf">CONFIRM FOUL</button><button class="big ghost" id="tnof">No, it was fine</button></div>`
         : v.pend === 'mine' ? '<p class="fwait">🚨 Foul called. Waiting for a teammate to confirm…</p>'
@@ -351,7 +354,9 @@ const Player = (() => {
       $('#csend').onclick = () => { if (data) { act({ img: data }); $('#csend').textContent = 'Sending…'; $('#csend').disabled = true; } };
     }
     if (v.scr === 'motion') Motion.screen(v);
-    if (v.scr === 'tgive') { const n = v.n; $('#tgot').onclick = () => act({ k: 'got', n }); $('#tskip').onclick = () => act({ k: 'skip', n }); }
+    if (v.scr === 'tgive') { const n = v.n, g = $('#tgot');
+      g.onclick = () => { if (g.dataset.sure) return act({ k: 'got', n }); g.dataset.sure = '1'; g.classList.add('sure'); g.textContent = 'Tap again to confirm ✓'; setTimeout(() => { if (g.isConnected) { delete g.dataset.sure; g.classList.remove('sure'); g.textContent = '✓ They said it'; } }, 3000); };
+      if ($('#tundo')) $('#tundo').onclick = () => act({ k: 'undo' }); $('#tskip').onclick = () => act({ k: 'skip', n }); }
     if (v.scr === 'tfoul') { const n = v.n, pk = v.pk;
       const f = $('#tfoul'); if (f) f.onclick = () => { act({ k: 'foul', n }); buzz(120); f.disabled = true; f.textContent = 'Called!'; };
       const c = $('#tconf'); if (c) c.onclick = () => { act({ k: 'confirm', n, pk }); buzz(120); c.disabled = true; c.textContent = 'Confirmed!'; };
