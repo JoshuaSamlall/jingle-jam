@@ -61,10 +61,12 @@ const Host = (() => {
   function fresh(code) {
     return { v: 2, code, players: {}, order: [], phase: 'hub', arrive: true, gid: null, opts: {}, g: {}, step: null, items: 0, used: {}, snap: {}, history: [], t: now() };
   }
-  function save() { clearTimeout(saveT); saveT = setTimeout(() => { ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v))); }, 400); }
+  function save() { clearTimeout(saveT); saveT = setTimeout(() => { if (leaving) return; ST.t = now(); store.set('jj-host', JSON.parse(JSON.stringify(ST, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v))); }, 400); }
   function changed() { save(); renderTV(); broadcast(); pushAdmin(); }
   const snapshot = () => JSON.parse(JSON.stringify({ ...ST, t: now() }, (k, v) => k === 'strokes' || k === 'imgs' ? undefined : v));
-  function saveNow() { if (!ST) return; clearTimeout(saveT); const s = snapshot(); store.set('jj-host', s); store.set('jj-host-bk', s); }
+  let leaving = false;
+  function newShow() { saveNow(); leaving = true; try { localStorage.removeItem('jj-host'); } catch {} location.href = location.pathname + '?new' + (KEEPQ ? '&' + KEEPQ.slice(1) : ''); }
+  function saveNow() { if (!ST || leaving) return; clearTimeout(saveT); const s = snapshot(); store.set('jj-host', s); store.set('jj-host-bk', s); }
   function downloadBackup() { const s = snapshot(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' })); a.download = `jingle-jam-${s.code}-${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`; document.body.append(a); a.click(); a.remove(); }
 
   // Every guest gets a secret mission the moment they join, so it runs quietly all party. The Secret Missions game is the Showdown.
@@ -146,6 +148,7 @@ const Host = (() => {
       ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); lastKey = ''; changed();
     } else if (m.op === 'tname' && [0, 1, 2].includes(m.i) && String(m.v || '').trim()) { teamsOf(ST).names[m.i] = String(m.v).trim().slice(0, 28); lastKey = ''; changed(); }
     else if (m.op === 'kick' && P()[m.pid]) { P()[m.pid].gone = true; ST.inbox = (ST.inbox || []).filter(x => x !== m.pid); const c = cidOf[m.pid]; if (c) net.send(c, { t: 'kicked' }); lastKey = ''; changed(); checkAllIn(); }
+    else if (m.op === 'newshow') { newShow(); return; }
     else if (m.op === 'backup') { const s = snapshot(); delete s.voices; net.send(cid, { t: 'adm', bk: s }); return; }
     else if (m.op === 'next') next();
     else if (m.op === 'pick' && GAMES[m.gid] && ['hub', 'gameover'].includes(ST.phase)) { ST.arrive = false; openSetup(m.gid); }
@@ -540,7 +543,7 @@ const Host = (() => {
         : `<div class="joinbig"><div class="qrbig">${qrSvg(url)}</div><div class="jtxt"><span>Scan to join, or go to</span><b class="url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b><span>and enter code</span><b class="code">${esc(ST.code)}</b></div></div>`}
         ${(ST.inbox || []).length ? `<button class="arrivals" data-act="guests">📝 New: ${ST.inbox.map(p => esc(E.name(p))).join(', ')}. Tap to add info</button>` : ''}
         ${teamsOf(ST).sorted ? `<div class="tstand">${[0, 1, 2].map(t => ({ t, v: teamTotals(ST)[t] })).sort((a, b) => b.v - a.v).map(x => { const T = teamInfo(ST, x.t); return `<div class="trow" style="--tc:${T.c}"><span>${T.e} ${esc(T.n)}</span><b>${fmt(x.v)}</b></div>`; }).join('')}</div>` : ''}
-        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button><button class="cbtn wifibtn" data-act="backup">💾 Backup file</button></div>
+        <div class="hbtns"><button class="cbtn wifibtn" data-act="arrive">🚪 Arrival screen</button><button class="cbtn wifibtn" data-act="guests">👥 Guests & teams</button><button class="cbtn wifibtn" data-act="wifi">📶 ${wifi() ? 'Wi-Fi & sign' : 'Wi-Fi QR & sign'}</button><button class="cbtn wifibtn" data-act="backup">💾 Backup file</button><button class="cbtn wifibtn" data-act="newshow">🆕 New show</button></div>
         <h2>Players <span id="pcount">${E.all().length}</span></h2>
         <div class="lobbyPlayers" id="lobbyPlayers"></div>
       </aside></div>`;
@@ -641,6 +644,7 @@ const Host = (() => {
       case 'next': return next();
       case 'wifi': return wifiDialog();
       case 'backup': return downloadBackup();
+      case 'newshow': if (confirm('Start a brand-new show? Everyone is cleared and scores go back to zero. (The old show stays restorable for 24 hours.)')) newShow(); return;
       case 'skiphow': if (ST.phase === 'howto') beginGame(); return;
       case 'guests': return guestsDialog();
       case 'games': ST.arrive = false; return changed();
@@ -720,7 +724,8 @@ const Host = (() => {
     $('#bkfile').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { restore(JSON.parse(r.result)); } catch { alert('That backup file did not work.'); } }; r.readAsText(f); };
     if (fresh12) $('#resume').onclick = () => { saved.players && Object.values(saved.players).forEach(p => p.seen = 0); begin(saved); };
     // Laptop refreshed or crashed mid-party: go straight back to the room, nobody has to rejoin.
-    if (fresh12 && !small && Object.keys(saved.players || {}).length && !PARAMS.has('new')) setTimeout(() => { const b = $('#resume'); if (b) b.click(); }, 400);
+    if (PARAMS.has('new') && !small) { history.replaceState(null, '', location.pathname + (KEEPQ ? '?' + KEEPQ.slice(1) : '')); setTimeout(() => { const b = $('#newShow'); if (b) b.click(); }, 300); }
+    else if (fresh12 && !small && Object.keys(saved.players || {}).length) setTimeout(() => { const b = $('#resume'); if (b) b.click(); }, 400);
   }
   function begin(state) {
     AU.init(); VOICE.init();
