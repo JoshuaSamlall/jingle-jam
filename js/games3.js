@@ -836,10 +836,10 @@ GAMES.tune = {
 GAMES.whosaid = {
   title: 'Who Said It?', tag: 'Ridiculous quotes. Who said that?!', color: '#ff70a6',
   icon: ICON('<path d="M10 14h44v26H30l-10 10V40H10z"/><path d="M22 24h20M22 31h12"/>'),
-  how: ['The TV shows a completely ridiculous quote.', 'Pick who said it on your phone. Four choices, all very believable.', 'Right answer = 400 points. Then the TV reveals who “said” it… and the truth.'],
-  example: 'The TV says “The water isn’t brown. It has flavour.” You pick “A GWI water man”. Correct, 400 points!',
+  how: ['The TV shows a real quote from a famous Guyanese person.', 'Pick who said it on your phone. Four choices, all very believable.', 'Right answer = 400 points. Then the TV reveals who said it, and where it was reported.'],
+  example: 'The TV says “Goat ain’t bite me.” You pick Clement Rohee. Correct, 400 points!',
   options: [{ k: 'rounds', label: 'Quotes', def: 10, choices: [[6, '6'], [10, '10'], [15, '15']] }, { k: 'time', label: 'Answer time', def: 25, choices: [[20, '20 s'], [25, '25 s'], [35, '35 s']] }],
-  say: 'Who Said It? Some of the most ridiculous things ever said in Guyana. Allegedly.',
+  say: 'Who Said It? Real things said by real Guyanese. You can’t make this up.',
   boardEvery: 5,
   start(E) { E.g.n = 0; this.advance(E); },
   advance(E) {
@@ -847,9 +847,9 @@ GAMES.whosaid = {
     const q = E.bank('whosaid', WHO_QUOTES, 1)[0]; E.g.n++;
     const me = WHO_PEOPLE[q.w], clash = (WHO_CLASH.find(g => g.includes(q.w)) || []), keys = Object.keys(WHO_PEOPLE).filter(k => k !== q.w && !clash.includes(k));
     const same = shuffle(keys.filter(k => WHO_PEOPLE[k].c === me.c && k !== q.w)), other = shuffle(keys.filter(k => WHO_PEOPLE[k].c !== me.c));
-    const dec = same.slice(0, 2).concat(other).filter((k, i, a) => a.indexOf(k) === i && k !== q.w).slice(0, 3);
+    const dec = same.concat(other).filter((k, i, a) => a.indexOf(k) === i && k !== q.w).slice(0, 3);
     const opts = shuffle([q.w, ...dec]);
-    E.open({ scr: 'ws', q: q.q, w: q.w, opts, correct: opts.indexOf(q.w), time: E.opts.time, label: `Quote ${E.g.n} of ${E.opts.rounds}`, nextLabel: 'Reveal now', music: 'think',
+    E.open({ scr: 'ws', q: q.q, w: q.w, src: q.src, opts, correct: opts.indexOf(q.w), time: E.opts.time, label: `Quote ${E.g.n} of ${E.opts.rounds}`, nextLabel: 'Reveal now', music: 'think',
       ph: { scr: 'choice', prompt: 'Who said it?', opts: opts.map(k => `${WHO_PEOPLE[k].e} ${WHO_PEOPLE[k].n}`) } });
     E.later(() => E.say(q.q), 700);
   },
@@ -864,10 +864,10 @@ GAMES.whosaid = {
     s.votes = s.opts.map((_, i) => Object.values(s.ans).filter(a => a.v === i).length);
     E.show({ ...s, scr: 'wsReveal', end: true, res: s.res, ph: null, nextLabel: E.g.n >= E.opts.rounds ? 'Finish' : 'Next quote' });
     E.sfx('drumroll');
-    E.later(() => { E.sfx('reveal'); E.say(`${who.n}! ${s.right.length ? s.right.length + ' of you got it.' : 'Nobody got it!'} And of course, it is completely made up.`); if (s.right.length) E.confetti(90); }, 1500);
+    E.later(() => { E.sfx('reveal'); E.say(`${who.n}! ${s.right.length ? s.right.length + ' of you got it.' : 'Nobody got it!'} And yes, that is a real quote.`); if (s.right.length) E.confetti(90); }, 1500);
     E.auto(11000);
   },
-  secret(E, s) { if (!s || !s.w) return null; return { text: `Answer: ${WHO_PEOPLE[s.w].n}. (Every quote is made up for laughs.)` }; },
+  secret(E, s) { if (!s || !s.w) return null; return { text: `Answer: ${WHO_PEOPLE[s.w].n}. Source: ${s.src || ''}` }; },
   tvKey(s) { return String(Object.keys(s.ans || {}).length); },
   tv(E, s) {
     if (s.scr === 'ws') return `<div class="center x-ws"><div class="wsq"><span class="wsmark">“</span>${esc(s.q)}<span class="wsmark end">”</span></div>
@@ -875,12 +875,12 @@ GAMES.whosaid = {
       <p class="muted big">Pick on your phone · <b>${Object.keys(s.ans).length}</b> answered</p></div>`;
     const tot = Math.max(1, s.votes.reduce((a, b) => a + b, 0)), who = WHO_PEOPLE[s.w];
     return `<div class="center x-ws rev"><div class="wsq sm"><span class="wsmark">“</span>${esc(s.q)}<span class="wsmark end">”</span></div>
-      <div class="wswho"><span>${who.e}</span><b>${esc(who.n)}</b></div><div class="wsstamp">100% MADE UP 😂</div>
+      <div class="wswho"><span>${who.e}</span><b>${esc(who.n)}</b></div><div class="wsstamp real">✅ REAL QUOTE</div><p class="wssrc">Source: ${esc(s.src || '')}</p>
       <div class="wsopts">${s.opts.map((k, i) => `<div class="wsopt ${i === s.correct ? 'ok' : 'no'}" style="--v:${s.votes[i] / tot}"><span>${WHO_PEOPLE[k].e}</span>${esc(WHO_PEOPLE[k].n)}<b>${s.votes[i]}</b></div>`).join('')}</div>
       ${s.right.length ? `<div class="twins">${s.right.map(p => E.chip(p)).join('')}</div>` : '<p class="muted big">Nobody got it!</p>'}</div>`;
   },
 };
-GAME_ORDER.splice(GAME_ORDER.indexOf('poker'), 1, 'whosaid');
+GAME_ORDER.splice(GAME_ORDER.indexOf('poker'), 1); // Who Said It? is off the menu until it has enough real, sourced quotes
 
 /* ================= Teams + the Sorting Hat ================= */
 const TEAM_DEF = [{ n: 'Griffinwhore', c: '#e63946', e: '🦁' }, { n: 'Slither-Inch', c: '#2ec4b6', e: '🐍' }, { n: 'Huffle-Puff-Puff-Pass', c: '#ffc94a', e: '🦡' }];

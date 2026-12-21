@@ -931,3 +931,4 @@ body.remote{overflow:auto}
 .sehmid.center{top:52%;bottom:auto;transform:translate(-50%,-50%);background:#0b0418ee;border:3px solid #f72585;border-radius:26px;padding:2vh 3vw;box-shadow:0 0 80px #000}
 .sehmid.center .sehswap{animation-delay:3.2s}.sehmid.center .sehswap .bus{animation-delay:3.2s}
 .sehwin{display:flex;align-items:baseline;gap:.5em;font-size:clamp(24px,2.6vw,48px);padding:.15em .8em;animation:bigIn .6s 1.6s both}.sehwin small{font-size:.5em}
+.wsstamp.real{border-color:#06d6a0;color:#06d6a0}.wssrc{margin:0;font-weight:800;font-size:clamp(14px,1.3vw,22px);color:var(--mut)}
