@@ -3,13 +3,14 @@
 (() => {
   $$('.gcard').forEach((c, i) => c.style.setProperty('--k', i));
   if (PARAMS.has('tunes')) { const d = new DOMParser().parseFromString(tuneListHTML(PARAMS.get('tunes').split('.').map(Number), -1), 'text/html'); document.head.innerHTML = d.head.innerHTML; document.body.innerHTML = d.body.innerHTML; document.body.removeAttribute('class'); return; }
+  if (PARAMS.has('bots')) return; // test-bot page (js/bot.js)
   if (PARAMS.has('hostkey') && PARAMS.has('room')) Remote.start();
   else if (PARAMS.has('room') || PARAMS.has('join')) Player.start();
   else Host.welcome();
 })();
 // Never run an old cached build: check the live version and reload onto it (host only between games).
 (() => {
-  if (PARAMS.has('local')) return;
+  if (PARAMS.has('local') || PARAMS.has('bots') || PARAMS.has('bot')) return;
   const mine = window.JJ_V || '';
   const check = async () => {
     try {
