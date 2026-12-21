@@ -119,14 +119,14 @@ const Host = (() => {
     };
   }
   /* ---------- host remote: Joshua's phone fills in guest notes and presses Next ---------- */
-  const admins = new Map(); let admT = 0, admLast = '';
+  const admins = new Map(); let admT = 0, admLast = '', updV = '';
   const hostKey = () => ST.hkey || (ST.hkey = rid(8));
   const remoteUrl = () => joinUrl(ST.code) + '&hostkey=' + hostKey();
   function locked() { return ST.order.some(q => P()[q] && !P()[q].gone) && (teamsOf(ST).sorted || ST.history.length > 0 || ST.phase === 'game' || ST.phase === 'board'); }
   function admState() {
     const G = GAMES[ST.gid], N = ST.notes || {}, T = teamsOf(ST);
     return { t: 'adm', ok: 1, phase: ST.phase, arrive: !!ST.arrive, game: G ? G.title : '', label: ST.step ? (ST.step.label || '') : '', next: ST.phase === 'hub' ? '' : ST.phase === 'setup' ? 'Start game' : ST.phase === 'howto' ? 'Next tip' : ST.phase === 'gameover' ? 'Back to games' : (ST.step && ST.step.nextLabel) || (ST.step && ST.step.mode === 'input' ? 'Close answers' : 'Next'),
-      pending: Object.entries(ST.pending || {}).map(([pid, x]) => ({ pid, ...x, mname: x.match && P()[x.match] ? P()[x.match].name : '' })), music: AU.musicOn, paused: ST.step ? (ST.step.mode === 'input' ? paused : !!ST.step.hold) : false, mode: ST.step ? ST.step.mode : '',
+      pending: Object.entries(ST.pending || {}).map(([pid, x]) => ({ pid, ...x, mname: x.match && P()[x.match] ? P()[x.match].name : '' })), upd: updV, music: AU.musicOn, paused: ST.step ? (ST.step.mode === 'input' ? paused : !!ST.step.hold) : false, mode: ST.step ? ST.step.mode : '',
       list: ['hub', 'gameover'].includes(ST.phase) ? GAME_ORDER.map(id => [id, GAMES[id].title, ST.history.some(h => h.gid === id)]) : null,
       secret: G && G.secret && ST.phase === 'game' ? G.secret(E, ST.step) : null,
       sorted: !!T.sorted, teams: [0, 1, 2].map(t => ({ n: teamInfo(ST, t).n, e: TEAM_DEF[t].e, c: TEAM_DEF[t].c, pts: teamTotals(ST)[t] })),
@@ -161,6 +161,7 @@ const Host = (() => {
     else if (m.op === 'admit' && (ST.pending || {})[m.pid]) { (ST.approved = ST.approved || {})[m.pid] = true; delete ST.pending[m.pid]; const c = cidOf[m.pid]; if (c) net.send(c, { t: 'who' }); changed(); }
     else if (m.op === 'merge' && (ST.pending || {})[m.pid] && P()[m.into]) { const c = cidOf[m.pid]; delete ST.pending[m.pid]; (ST.denied = ST.denied || {})[m.pid] = true; P()[m.into].gone = false; if (c) net.send(c, { t: 'adopt', pid: m.into }); toast(`${P()[m.into].name} is back on their own team.`); changed(); }
     else if (m.op === 'deny' && (ST.pending || {})[m.pid]) { const c = cidOf[m.pid]; delete ST.pending[m.pid]; (ST.denied = ST.denied || {})[m.pid] = true; if (c) net.send(c, { t: 'denied' }); changed(); }
+    else if (m.op === 'update' && updV) { saveNow(); for (const pid of ST.order) { const c = cidOf[pid]; if (c) net.send(c, { t: 'reload', v: updV }); } toast('Updating…'); const v = updV; setTimeout(() => window.JJ_goUpdate && JJ_goUpdate(v), 1500); return; }
     else if (m.op === 'newshow') { newShow(); return; }
     else if (m.op === 'soundtest') { AU.sfx('fanfare'); const busy = ST.gid === 'tune' && ST.step && ST.step.mode === 'input'; if (busy) net.send(cid, { t: 'adm', note: 'A song is playing right now: use the song buttons instead.' }); else SPOT.test(msg => net.send(cid, { t: 'adm', note: msg })); return; }
     else if (m.op === 'music') { AU.setMusic(!AU.musicOn); if (AU.musicOn && ST.phase === 'hub') AU.loop('jingle'); renderTV(); }
@@ -781,5 +782,5 @@ const Host = (() => {
     renderTV();
     VOICE.say(ST.order.length ? 'Welcome back to Jingle Jam Live!' : 'Welcome to Jingle Jam Live! Grab your phones and scan the code to join.');
   }
-  return { welcome, E, debug: () => ST, saveNow: () => saveNow(), busy: () => !!ST && ['game', 'board', 'howto'].includes(ST.phase) };
+  return { welcome, E, debug: () => ST, saveNow: () => saveNow(), hasShow: () => !!ST && ST.order.some(q => P()[q] && !P()[q].gone), updateReady: v => { if (updV !== v) { updV = v; admLast = ''; pushAdmin(true); } }, upd: () => updV, busy: () => !!ST && ['game', 'board', 'howto'].includes(ST.phase) };
 })();

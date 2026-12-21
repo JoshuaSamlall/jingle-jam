@@ -12,14 +12,14 @@ GAMES.mind = {
   icon: ICON('<circle cx="32" cy="30" r="16"/><path d="M20 18l-6-6M44 18l6-6M32 10V4M16 30H8M56 30h-8M26 52h12M28 46h8"/>'),
   how: ['A jaw-dropping fact or question appears. Pick your answer on your phone.', 'Then bet on it: Hunch (1×), Pretty sure (2×) or All in (3×).', 'Right answers win big. Wrong answers cost you what you bet.'],
   options: [
-    { k: 'deck', label: 'Questions', def: 'mix', choices: [['mix', 'Everything'], ['xmas', 'Christmas only'], ['world', 'No Christmas']] },
+    { k: 'deck', label: 'Questions', def: 'gy', choices: [['gy', 'Guyana 🇬🇾'], ['mix', 'Everything'], ['xmas', 'Christmas only'], ['world', 'No Christmas']] },
     { k: 'time', label: 'Answer time', def: 25, choices: [[20, '20 s'], [25, '25 s'], [35, '35 s']] }
   ],
   say: 'Mind-Blown Trivia! These are all real. Bet wisely.',
   boardEvery: 5,
   start(E) { E.g.n = 0; this.advance(E); },
   advance(E) {
-    const deck = MIND.filter(q => E.opts.deck === 'mix' || (E.opts.deck === 'xmas') === q.q.startsWith('Christmas:'));
+    const deck = MIND.filter(q => E.opts.deck === 'mix' || (E.opts.deck === 'gy' ? q.gy : (E.opts.deck === 'xmas') === q.q.startsWith('Christmas:')));
     const q = E.bank('mind-' + E.opts.deck, deck, 1)[0]; E.g.n++;
     const prompt = q.q.replace(/^Christmas: /, '');
     const order = q.a.length === 2 && q.a.includes('True') ? [0, 1].sort((x, y) => q.a[x] === 'True' ? -1 : 1) : shuffle(q.a.map((_, i) => i));
@@ -1149,7 +1149,7 @@ GAMES.price = {
   },
   validate(E, s, pid, d) { const n = parseFloat(String(d && d.n !== undefined ? d.n : d).replace(/[,\s$]/g, '')); return isFinite(n) && n >= 0 && n < 1e13 ? n : null; },
   close(E, s) {
-    const ans = s.q.n;
+    const ans = s.q.n, fmt = v => (Math.abs(v % 1) > 1e-9 ? (Math.round(v * 100) / 100).toLocaleString('en-US') : Math.round(v).toLocaleString('en-US')); // keep decimals like 13.7 billion
     const rows = Object.entries(s.ans).map(([pid, a]) => ({ pid, v: a.v, over: a.v > ans + 1e-9, d: Math.abs(a.v - ans) }));
     const ok = rows.filter(r => !r.over).sort((a, b) => a.d - b.d), bust = rows.filter(r => r.over).sort((a, b) => a.d - b.d);
     const exact = r => r.d <= Math.max(ans * .01, 0.5);
@@ -1171,7 +1171,7 @@ GAMES.price = {
     E.later(() => { E.sfx(win ? 'reveal' : 'bad'); E.say(win ? (exact(win) ? `Spot on from ${E.name(win.pid)}!` : `${E.name(win.pid)} takes it!`) : `Nobody guessed.`); }, 1700);
     E.auto(11000);
   },
-  secret(E, s) { if (!s || !s.q) return null; return { text: `Price: ${fmt(s.q.n)} ${s.q.u}${s.q.approx ? ' (approx.)' : ''}. Source: ${s.q.src}` }; },
+  secret(E, s) { if (!s || !s.q) return null; return { text: `Price: ${(Math.round(s.q.n * 100) / 100).toLocaleString('en-US')} ${s.q.u}${s.q.approx ? ' (approx.)' : ''}. Source: ${s.q.src}` }; },
   tvKey(s) { return String(Object.keys(s.ans || {}).length); },
   tv(E, s) {
     const q = s.q, money = v => (q.n % 1 ? (Math.round(v * 100) / 100).toLocaleString('en-US') : fmt(v));

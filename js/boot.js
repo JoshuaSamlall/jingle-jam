@@ -16,12 +16,16 @@
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
       const v = String((await r.json()).v || ''); if (!v || v === mine) return;
       const isHost = !PARAMS.has('room') && !PARAMS.has('join');
-      if (isHost && window.Host && Host.busy && Host.busy()) return; // mid-game: wait for the menu
+      // A show is running: never reload by surprise. The host gets an "Update now" button on the remote instead,
+      // and phones reload only when the host taps it.
+      if (isHost && typeof Host !== 'undefined' && Host.hasShow && Host.hasShow()) { Host.updateReady(v); return; }
+      if (!isHost) return;
       const tried = (sessionStorage.getItem('jj-upd') || '').split('|'); if (tried[0] === v && Date.now() - +tried[1] < 300000) return; // don't loop
       sessionStorage.setItem('jj-upd', v + '|' + Date.now());
-      try { window.Host && Host.saveNow && Host.saveNow(); } catch {}
+      try { typeof Host !== 'undefined' && Host.saveNow && Host.saveNow(); } catch {}
       const u = new URL(location.href); u.searchParams.set('jjv', v); u.searchParams.delete('new'); location.replace(u.toString());
     } catch {}
   };
+  window.JJ_goUpdate = v => { const u = new URL(location.href); u.searchParams.set('jjv', v || Date.now()); u.searchParams.delete('new'); location.replace(u.toString()); };
   setTimeout(check, 1500); setInterval(check, 60000);
 })();

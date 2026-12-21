@@ -115,6 +115,7 @@ const Player = (() => {
     if (m.t === 'held') { if (!view || view.scr !== 'held') { view = { scr: 'held' }; app().innerHTML = '<div class="pwait"><div class="bigemoji">🚪</div><h2>Hang tight!</h2><p class="muted big">The show has started. The host will let you in in a moment.</p></div>'; } return; }
     if (m.t === 'adopt' && m.pid) { me = { ...me, pid: String(m.pid).slice(0, 20) }; store.set(PKEY, me); view = null; hello(); send({ t: 'sync' }); return; }
     if (m.t === 'denied') { view = { scr: 'held' }; joined = false; app().innerHTML = '<div class="pwait"><div class="bigemoji">🙅</div><h2>The host didn’t let this phone in</h2><p class="muted big">You’re already playing on another phone. Ask the host if this is a mistake.</p></div>'; return; }
+    if (m.t === 'reload') { setTimeout(() => window.JJ_goUpdate && JJ_goUpdate(m.v), 800 + Math.random() * 2500); return; }
     if (m.t === 'err') return feedback(m.msg);
     if (m.t === 'view') {
       viewHash = strHash(JSON.stringify(m.v));
@@ -320,7 +321,7 @@ const Player = (() => {
       f.onsubmit = e => {
         e.preventDefault();
         if (v.scr === 'number') { const n = parseFloat(inp.value.replace(/,/g, '')); if (!isFinite(n)) return feedback('Enter a number'); act({ n }); }
-        else if (v.scr === 'texts') { const t = $$('.tin').map(x => x.value.trim()); if (t.some(x => !x)) return feedback('Fill in all three'); act({ texts: t }); }
+        else if (v.scr === 'texts') { const t = $$('.tin').map(x => x.value.trim()); if (t.some(x => !x)) return feedback(t.length === 3 ? 'Fill in all three' : 'Fill in every box'); act({ texts: t }); }
         else { const t = inp.value.trim(); if (!t) return; act({ text: t }); if (v.scr === 'guess') { /* cleared on feedback */ } }
       };
     }

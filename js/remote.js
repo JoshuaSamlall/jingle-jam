@@ -49,6 +49,8 @@ const Remote = (() => {
       <button class="big" data-adm="merge" data-p="${x.pid}">🔗 Same person: put them back as that player</button>
       <button class="big ghost rmend" data-adm="deny" data-p="${x.pid}">🚫 Duplicate: don’t let this phone in</button></div>`).join('')}</div>` : '';
     const pb0 = $('#rmpendbox'); if (pb0 && pb0.dataset.k !== JSON.stringify(st.pending || [])) { pb0.innerHTML = pend; pb0.dataset.k = JSON.stringify(st.pending || []); }
+    let ub = $('#rmupd'); if (st.upd && !ub) { ub = document.createElement('button'); ub.id = 'rmupd'; ub.className = 'big go'; (document.querySelector('.rm') || document.body).prepend(ub); ub.onclick = () => { if (ub.dataset.sure) { send({ op: 'update' }); ub.textContent = 'Updating… the TV and phones reload in a few seconds'; ub.disabled = true; setTimeout(() => { const u = new URL(location.href); u.searchParams.set('jjv', st.upd); location.replace(u.toString()); }, 9000); } else { ub.dataset.sure = '1'; ub.textContent = 'Tap again to update now (scores are kept)'; } }; }
+    if (ub && !ub.dataset.sure) ub.textContent = `⬆️ New version ${st.upd} ready. Update between games`; if (ub && !st.upd) ub.remove();
     const c = $('#rmctl'); if (c) c.innerHTML = ctl;
     phonePlayer();
     const k = JSON.stringify([st.guests.map(g => [g.pid, g.name, g.real, g.av, g.team, g.here, g.score]), st.teams]); open.pts = $('#rmpts') ? $('#rmpts').open : open.pts; // notes typed here are not echoed back into the page
