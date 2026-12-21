@@ -674,3 +674,59 @@ const TUNE_YT = {
   'It’s Beginning to Look a Lot Like Christmas': ['QJ5DOWPGxwg', '0bhsXykXxfg', 'UiZvE4ISn6Q']
 };
 TUNES.forEach(x => { x.yt = TUNE_YT[x.t] || null; });
+
+/* ---------- Who Said It? Every quote is made up on purpose: ridiculous, harmless, and the TV says so at the reveal. ---------- */
+const WHO_PEOPLE = {
+  ali: { n: 'President Irfaan Ali', c: 'pol', e: '🏛️' }, jagdeo: { n: 'Bharrat Jagdeo', c: 'pol', e: '🎤' }, phillips: { n: 'PM Mark Phillips', c: 'pol', e: '🎖️' }, norton: { n: 'Aubrey Norton', c: 'pol', e: '📢' },
+  chanders: { n: 'Shivnarine Chanderpaul', c: 'cric', e: '🏏' }, lloyd: { n: 'Clive Lloyd', c: 'cric', e: '🏆' }, hetmyer: { n: 'Shimron Hetmyer', c: 'cric', e: '💥' }, motie: { n: 'Gudakesh Motie', c: 'cric', e: '🌀' }, hooper: { n: 'Carl Hooper', c: 'cric', e: '🏏' }, gibbs: { n: 'Lance Gibbs', c: 'cric', e: '🎯' },
+  grant: { n: 'Eddy Grant', c: 'mus', e: '🎸' }, gajraj: { n: 'Terry Gajraj', c: 'mus', e: '🎶' }, martins: { n: 'Dave Martins', c: 'mus', e: '🎙️' }, jumo: { n: 'Jumo Primo', c: 'mus', e: '🔊' }, dutchin: { n: 'Adrian Dutchin', c: 'mus', e: '🎹' },
+  mother: { n: 'A Guyanese mother', c: 'gy', e: '👩🏾' }, queens: { n: 'Your aunty from Queens', c: 'gy', e: '🗽' }, conductor: { n: 'A minibus conductor', c: 'gy', e: '🚐' }, gpl: { n: 'A GPL customer service agent', c: 'gy', e: '💡' },
+  vendor: { n: 'A Bourda Market vendor', c: 'gy', e: '🥭' }, uncle: { n: 'A Guyanese uncle at a wedding', c: 'gy', e: '🥃' }, granny: { n: 'A Guyanese grandmother', c: 'gy', e: '👵🏾' }, canada: { n: 'Your cousin who just came back from Canada', c: 'gy', e: '🍁' },
+  berbice: { n: 'A proud Berbician', c: 'gy', e: '🌾' }, taxi: { n: 'A Georgetown taxi driver', c: 'gy', e: '🚕' }, gwi: { n: 'A GWI water man', c: 'gy', e: '🚰' }, church: { n: 'A church sister', c: 'gy', e: '⛪' }, linden: { n: 'A Linden man', c: 'gy', e: '⛰️' },
+};
+const WHO_QUOTES = [
+  { w: 'chanders', q: 'I don’t face the bowler. I face square leg. Square leg respects me.' },
+  { w: 'chanders', q: 'Before every innings I knock the bail into the pitch like I planting eddoes.' },
+  { w: 'lloyd', q: 'Every morning I check the score of the 1975 World Cup final. We still winning.' },
+  { w: 'hetmyer', q: 'Running between wickets is for people who can’t hit six. I prefer the ball to do the running.' },
+  { w: 'hetmyer', q: 'I hit one so far it landed in Suriname and needed a passport to come back.' },
+  { w: 'motie', q: 'I spin the ball so much, it reach the batsman, turn around and come back to apologise to me.' },
+  { w: 'gibbs', q: 'I bowled so many overs, my fingers have their own pension book.' },
+  { w: 'hooper', q: 'Batting was so easy for me I used to yawn in the middle of a cover drive.' },
+  { w: 'grant', q: 'Electric Avenue was about Georgetown. Then GPL renamed it Candlelight Avenue.' },
+  { w: 'grant', q: 'I only wrote “I Don’t Wanna Dance” after watching my uncle dance at a Guyanese wedding.' },
+  { w: 'gajraj', q: 'Every time I sing Guyana Baboo, somewhere an uncle cries into his curry.' },
+  { w: 'gajraj', q: 'My concert rider is simple: one dhal puri, two aloo balls and a bodyguard from Albion.' },
+  { w: 'martins', q: 'Not a blade of grass? Bai, I won’t even give up one piece of my black cake.' },
+  { w: 'jumo', q: 'They call me Jumo because I jump-o every time the bass drop. My knees did not agree to this.' },
+  { w: 'dutchin', q: 'I could sing in any key. Except the key to the gate, because I always lose that one.' },
+  { w: 'ali', q: 'Next project: a highway from Parika straight to Miami. Toll-free on Sundays.' },
+  { w: 'ali', q: 'We will put a Ferris wheel on the new Demerara bridge so the traffic jam becomes a tourist attraction.' },
+  { w: 'jagdeo', q: 'From now on, my Thursday press conference will only take questions that rhyme.' },
+  { w: 'jagdeo', q: 'Announcing at my Thursday press conference: oil money will be shared as one pine tart per citizen per day.' },
+  { w: 'phillips', q: 'As a former army chief, I fold my roti into perfect squares and salute it before I eat.' },
+  { w: 'norton', q: 'My first act: rename the seawall “The Lime Wall” and put a DJ every hundred feet.' },
+  { w: 'mother', q: 'If you don’t come out that room, I selling you to the Chinese restaurant for one box of chow mein.' },
+  { w: 'mother', q: 'Keep crying. I will give you something to cry for. Also, did you eat?' },
+  { w: 'queens', q: 'In America we don’t say “light gone”. We say “the grid is experiencing a moment”.' },
+  { w: 'queens', q: 'I bring back a barrel for everybody. Inside is one toothbrush each and forty cans of corned beef.' },
+  { w: 'conductor', q: 'Small up yourself! This seat holds four adults, two children and one goat with a ticket.' },
+  { w: 'conductor', q: 'Me ain’t driving fast. The road just short.' },
+  { w: 'gpl', q: 'The light didn’t go. It went to visit family. It will come back when it feels loved.' },
+  { w: 'gpl', q: 'Please hold. Your outage is important to us. The next available candle will be with you shortly.' },
+  { w: 'vendor', q: 'Sweetness, this mango came from Essequibo by private jet. That’s why it’s $500.' },
+  { w: 'uncle', q: 'I didn’t come for the bride. I came for the curry and the rum. In that order.' },
+  { w: 'uncle', q: 'Turn up the music! I will dance until my back file a complaint.' },
+  { w: 'granny', q: 'When I was your age we walked to school barefoot across Kaieteur Falls. Both ways.' },
+  { w: 'granny', q: 'Put on a jacket. It’s 29 degrees. You want to catch pneumonia?' },
+  { w: 'canada', q: 'Since I in Toronto I can’t take pepper. My tongue got citizenship.' },
+  { w: 'canada', q: 'Wow, Guyana is SO hot. Anyway, where can I buy a winter coat for the airport?' },
+  { w: 'berbice', q: 'Berbice ain’t far. Georgetown is just too close to the sea.' },
+  { w: 'taxi', q: 'Ten minutes, boss. Guyanese ten minutes. Bring a snack and a pillow.' },
+  { w: 'gwi', q: 'The water isn’t brown. It has flavour. You’re welcome.' },
+  { w: 'church', q: 'I will pray for you. Right after I finish telling everybody your business.' },
+  { w: 'linden', q: 'In Linden we don’t have hills. We have free leg day.' },
+  { w: 'berbice', q: 'We don’t need a bridge. Berbicians could jump the river if we really want to.' },
+];
+// People who could plausibly say each other's lines never appear together as choices.
+const WHO_CLASH = [['mother', 'granny', 'church'], ['queens', 'canada'], ['conductor', 'taxi'], ['berbice', 'linden'], ['ali', 'jagdeo', 'phillips']];

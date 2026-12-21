@@ -848,3 +848,14 @@ body.remote{overflow:auto}
 .rmpts{background:#14213d;border-radius:12px;padding:10px;margin:10px 0}.rmpts summary{font-weight:900;font-size:18px;cursor:pointer}
 .rprow{display:grid;grid-template-columns:1fr 56px repeat(4,46px);gap:6px;align-items:center;margin-top:8px;border-left:4px solid var(--tc,transparent);padding-left:6px}.rprow span{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rprow b{text-align:right}.rprow button{padding:10px 0;border-radius:10px;border:0;font-weight:900;background:#2b3a67;color:#fff}.rprow button[data-pts^="-"]{background:#5c1a2b}
 .rmpend{background:#3d2a00;border:2px solid #ffd166;border-radius:14px;padding:12px;margin:10px 0}.rmpend h3{margin:0 0 8px}.rpcard{display:grid;gap:8px;padding:8px 0;border-top:1px solid #ffd16655}.rpwarn{color:#ffd166;margin:0}.rpcard select{width:100%;font-size:16px;padding:8px;border-radius:8px}
+/* Who Said It? */
+.x-ws{gap:3vh}.wsq{position:relative;max-width:85%;margin:0 auto;font-family:var(--disp);font-size:clamp(30px,3.6vw,68px);line-height:1.2;background:#fff;color:#1b1b2f;border-radius:36px;padding:4vh 4vw;box-shadow:0 14px 0 rgba(0,0,0,.25);animation:bigIn .6s both}
+.wsq:after{content:'';position:absolute;left:12%;bottom:-34px;border:20px solid transparent;border-top:26px solid #fff;border-left:26px solid #fff}
+.wsq.sm{font-size:clamp(20px,2.2vw,40px);padding:2vh 3vw}.wsmark{color:#ff70a6;font-size:1.4em;line-height:0;vertical-align:-.3em;margin-right:.1em}.wsmark.end{margin:0 0 0 .1em}
+.wsopts{display:grid;grid-template-columns:1fr 1fr;gap:1.4vh 1.4vw;width:min(1300px,92%);margin:2vh auto 0}
+.wsopt{position:relative;overflow:hidden;display:flex;align-items:center;gap:.6em;background:rgba(255,255,255,.08);border:3px solid rgba(255,255,255,.15);border-radius:18px;padding:1.4vh 1.2vw;font-weight:900;font-size:clamp(18px,1.9vw,34px);text-align:left}
+.wsopt span{font-size:1.4em}.wsopt b{margin-left:auto;z-index:1}.wsopt:before{content:'';position:absolute;inset:0;width:calc(var(--v,0)*100%);background:rgba(255,255,255,.12);transition:width 1s .8s}
+.wsopt.ok{border-color:#06d6a0;background:rgba(6,214,160,.22);animation:bigIn .5s 1.5s both}.wsopt.no{opacity:.55}
+.wswho{display:flex;align-items:center;justify-content:center;gap:.4em;font-family:var(--disp);font-size:clamp(34px,4vw,76px);color:var(--gold);animation:bigIn .7s 1.5s both}
+.wsstamp{display:inline-block;margin:0 auto;transform:rotate(-6deg);border:6px solid #ff4d6d;color:#ff4d6d;border-radius:14px;padding:.2em .6em;font-family:var(--disp);font-size:clamp(26px,3vw,56px);animation:stamp .5s 2.6s both}
+@keyframes stamp{from{transform:rotate(-6deg) scale(3);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}
